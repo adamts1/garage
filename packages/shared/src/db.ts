@@ -6,6 +6,7 @@ import { getClient, getProjectUrl, invokeError } from './client';
 import type { Ticket, Worker } from './types';
 import { clampDiscount, type PartRow, type TicketWork, type WorkDef } from './catalog';
 import { fetchAll, pageRange, PAGE_SIZE, type Page } from './paging';
+import { watchChanges } from './realtime';
 import type { LearnedVehicleModel } from './vehicleCatalog';
 
 /* ---------------- a code that is already taken ----------------
@@ -839,6 +840,13 @@ export const updateTicket = async (t: Ticket, worksChanged: boolean) => {
       works: worksPayload(t.works ?? []),
     });
     if (wErr) throw wErr;
+    /* Emptied of works: the wipe above is all deletes, and boards do not
+       listen to deletes (subscribeToTickets). Touch the ticket again, after
+       the works are gone, so the change reaches them as an update. */
+    if (!(t.works ?? []).length) {
+      const { error: tErr } = await getClient().from('tickets').update(ticketToRow(t)).eq('key', t.k);
+      if (tErr) throw tErr;
+    }
   }
 };
 
@@ -1078,40 +1086,30 @@ export const updatePhotoCaption = async (id: string, caption: string) => {
 };
 
 /** So a photo taken on the phone shows up on the board without a refresh. */
-export const subscribeToTicketPhotos = (onChange: () => void) => {
-  const channel = getClient()
-    .channel(`garage-ticket-photos-${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'ticket_photos' }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
+export const subscribeToTicketPhotos = (onChange: () => void) =>
+  watchChanges('ticket-photos', [{ table: 'ticket_photos' }], onChange);
 
 /* ---------------- realtime ---------------- */
 
-/* Each subscriber gets its own channel name. Supabase reuses a channel by its
-   topic, and adding `.on(...)` to an already-subscribed channel throws — so two
-   components watching the same table must not share a channel name. */
-let channelSeq = 0;
+/** Fires `onChange` whenever anyone in this garage touches a ticket / work / part.
+ *
+ *  Inserts and updates only. Nothing deletes a ticket, and a save rewrites a
+ *  ticket's works by wiping and re-inserting them (save_ticket_works), so every
+ *  change to works arrives as inserts too, filtered to this garage. Deletes
+ *  cannot be filtered (see realtime.ts): listening to them put every garage's
+ *  save on every board. The one save with nothing to insert, a ticket emptied
+ *  of works, touches the ticket row after it; see updateTicket. */
+export const subscribeToTickets = (onChange: () => void) =>
+  watchChanges('tickets', [
+    { table: 'tickets', events: ['INSERT', 'UPDATE'] },
+    { table: 'works', events: ['INSERT', 'UPDATE'] },
+    { table: 'work_items', events: ['INSERT', 'UPDATE'] },
+  ], onChange);
 
-/** Fires `onChange` whenever anyone, anywhere, touches a ticket / work / part. */
-export const subscribeToTickets = (onChange: () => void) => {
-  const channel = getClient()
-    .channel(`garage-tickets-${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, onChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'works' }, onChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'work_items' }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
-
-/** Same, for the catalog-ish tables an app lists on a screen of its own. */
+/** Same, for the catalog-ish tables an app lists on a screen of its own.
+ *  `filter` narrows it further, e.g. to one record. */
 export const subscribeToTable = (
   table: 'customers' | 'items' | 'vehicles' | 'garage_workers' | 'work_defs',
   onChange: () => void,
-) => {
-  const channel = getClient()
-    .channel(`garage-${table}-${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
+  filter?: string,
+) => watchChanges(table, [{ table, filter }], onChange);
