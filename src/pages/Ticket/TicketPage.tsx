@@ -2,7 +2,7 @@ import {
   assignableWorkers, cardPaymentReference, COLUMNS, isCancelled, money, VAT, waMessage, waNumber, workerChip,
   type Ticket, type TicketPhoto, type Worker, type WorkerMap,
 } from '@garage/shared';
-import { Fragment, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
@@ -94,6 +94,23 @@ export default function TicketPage({
   const [lightbox, setLightbox] = useState<TicketPhoto | null>(null);
   const [switching, setSwitching] = useState(false);
 
+  /* The summary rail pins right under the sticky header and the step links
+     scroll to just below it, so both need its height. It was a number in the
+     stylesheet that went stale whenever the header changed; measured, it
+     cannot. The stylesheet's value stays as the first-paint fallback. */
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const head = headRef.current;
+    if (!root || !head || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      root.style.setProperty('--tp-head-h', `${head.offsetHeight}px`);
+    });
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
+
   const itemCount = works.reduce((s, w) => s + w.items.length, 0);
   const column = COLUMNS.find((c) => c.id === draft.st);
   /* Kept for good, changed never: the database refuses any write to it, so the
@@ -120,8 +137,8 @@ export default function TicketPage({
   const assigneeGone = Boolean(draft.who) && !assignable.some((w) => w.code === draft.who);
 
   return (
-    <div className="tp">
-      <header className="tp-head">
+    <div className="tp" ref={rootRef}>
+      <header className="tp-head" ref={headRef}>
         <div className="tp-head-bar">
           <div>
             <div className="tp-title">
@@ -135,15 +152,22 @@ export default function TicketPage({
               </span>
             </div>
             <div className="tp-sub">
-              <span>{t('ticket.created')}: <Val>{ticket.createdAt}</Val></span>
-              <span className="tp-sep">·</span>
-              <span>{t('ticket.due')}: <Val>{ticket.due}</Val></span>
-              <span className="tp-sep">·</span>
-              {/* The assignment, and the one place to change it. It was a line
-                  of text — every web-created ticket read "לא הוקצה" and nothing
-                  on this screen could put a name on it. */}
+              <span className="tp-meta">
+                <span className="tp-meta-key">{t('ticket.created')}</span>
+                <Val>{ticket.createdAt}</Val>
+              </span>
+              <span className="tp-sep" aria-hidden />
+              {/* The assignment, and the one place to change it. The whole pill
+                  is the native select — the chip only sits over its padding —
+                  so a click anywhere on it opens the list. */}
               <span className="tp-assign">
-                <span className="tp-assign-chip" style={{ background: chip.bg }}>{chip.ini}</span>
+                <span
+                  className={`tp-assign-chip${draft.who ? '' : ' none'}`}
+                  style={draft.who ? { background: chip.bg } : undefined}
+                  aria-hidden
+                >
+                  {draft.who ? chip.ini : '?'}
+                </span>
                 <select
                   disabled={cancelled}
                   className="tp-assign-select"

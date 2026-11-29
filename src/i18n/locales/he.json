@@ -498,7 +498,6 @@
   "ticket": {
     "title": "כרטיס עבודה #{{number}}",
     "created": "נוצר",
-    "due": "יעד",
     "worker": "עובד",
     "backToList": "חזרה לרשימת כרטיסים",
     "vehicle": "פרטי רכב",
