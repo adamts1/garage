@@ -320,8 +320,11 @@
 .docLine { margin: 0; font-size: 15px; color: var(--ink); }
 
 /* the provider's hosted payment page, inside the drawer */
-.cardFrame { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.payFrame { width: 100%; flex: 1; min-height: 560px; border: 1px solid var(--line, #e3e6ec); border-radius: 12px; background: #fff; }
+/* Grows with the gateway's page rather than shrinking to the drawer: with
+   min-height: 0 the card stopped at the drawer's height and the frame spilled
+   out of its border. The drawer's body scrolls instead. */
+.cardFrame { display: flex; flex-direction: column; flex: 1 0 auto; }
+.payFrame { width: 100%; flex: 1 0 auto; min-height: 720px; border: 1px solid var(--line, #e3e6ec); border-radius: 12px; background: #fff; }
 .info.bad { background: #fdecec; border-color: #f2c4c4; }
 
 /* the card's approval, on the success screen */
