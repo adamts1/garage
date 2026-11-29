@@ -161,16 +161,14 @@ export default function TicketPage({
                   is the native select — the chip only sits over its padding —
                   so a click anywhere on it opens the list. */}
               <span className="tp-assign">
-                <span
-                  className={`tp-assign-chip${draft.who ? '' : ' none'}`}
-                  style={draft.who ? { background: chip.bg } : undefined}
-                  aria-hidden
-                >
-                  {draft.who ? chip.ini : '?'}
-                </span>
+                {draft.who && (
+                  <span className="tp-assign-chip" style={{ background: chip.bg }} aria-hidden>
+                    {chip.ini}
+                  </span>
+                )}
                 <select
                   disabled={cancelled}
-                  className="tp-assign-select"
+                  className={`tp-assign-select${draft.who ? '' : ' none'}`}
                   aria-label={t('ticket.assignWorker')}
                   value={draft.who ?? ''}
                   onChange={(e) => page.assign(e.target.value || null)}

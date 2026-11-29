@@ -1136,7 +1136,6 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
   font-weight: 800;
   letter-spacing: 0.3px;
 }
-.tp-assign-chip.none { background: var(--surface-2); color: var(--ink); border: 1px dashed var(--border); }
 .tp-assign-select {
   appearance: none;
   -webkit-appearance: none;
@@ -1160,6 +1159,8 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
 }
 .tp-assign-select:hover:not(:disabled) { border-color: var(--steel); }
 .tp-assign-select:focus-visible { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--navy) 15%, transparent); }
+/* No one on it: no chip, so no room kept for one. */
+.tp-assign-select.none { padding-inline-start: 14px; color: var(--ink); }
 .tp-assign-select:disabled { cursor: default; background-image: none; padding-inline-end: 14px; }
 
 /* summary rail pins directly under the header - 116px was shorter than the
