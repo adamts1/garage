@@ -1,7 +1,7 @@
 // export-bookkeeping — orders the accountant's files from the garage's
 // accounting provider, for a range of dates.
 //
-//   POST { start_date, end_date, files: ['movein.dat', 'heshin.dat', 'heshin.prm'] }
+//   POST { start_date, end_date, files: ['movein.dat', 'heshin.dat', 'heshin.prm', 'expenses.xlsx'] }
 //   POST { retry: <export id> }
 //
 // THE FLOW, START TO END
@@ -23,6 +23,13 @@
 //      stores them, and marks the part ready. When every part is ready, the
 //      export is ready, and the page shows a download button per file.
 //
+// THE EXPENSES FILE (expenses.xlsx) is not ordered from anyone. Expenses are
+// kept in this app — the sync to iCount was turned off on 2026-11-12 — so the
+// file is built here, from supplier_expenses, and stored before any order is
+// sent. An export of that file alone is ready the moment this returns. The
+// provider's files are ordered with export_expenses=false, so expenses reach
+// the accountant through the spreadsheet and nowhere else: never twice.
+//
 // It runs server-side for the usual reason — the provider credentials live in
 // garage_billing_secrets and no client may read them — and because it mints the
 // callback secrets, which a client must never name for itself.
@@ -31,7 +38,9 @@
 // accepted; the row it created is what the page watches.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { deliver, FILE_NAMES, type FileName } from '../_shared/bookkeepingFile.ts';
+import { zipSync } from 'https://esm.sh/fflate@0.8.2';
+import { BUCKET, deliver, exportPath, FILE_NAMES, type FileName } from '../_shared/bookkeepingFile.ts';
+import { EXPENSES_FILE, expensesXlsx, type ExpenseRow } from '../_shared/expensesXlsx.ts';
 import { isSoftware, planParts, settlePart, type PartRow } from '../_shared/bookkeepingParts.ts';
 import { icountAdapter } from '../_shared/icount.ts';
 import type { InvoiceProvider, ProviderCredentials } from '../_shared/provider.ts';
@@ -59,15 +68,57 @@ function newToken(): string {
 /** The files asked for, validated. Absent means movein.dat alone — what every
  *  export was before there was a choice, so a page loaded before this deploy
  *  keeps getting exactly what it always got. */
-function readFiles(raw: unknown): FileName[] | string {
+const ALL_FILES = [...FILE_NAMES, EXPENSES_FILE] as const;
+type AnyFile = typeof ALL_FILES[number];
+
+function readFiles(raw: unknown): AnyFile[] | string {
   if (raw === undefined || raw === null) return ['movein.dat'];
   if (!Array.isArray(raw)) return 'files must be a list';
-  const unknown = raw.filter((f) => !FILE_NAMES.includes(f));
+  const unknown = raw.filter((f) => !(ALL_FILES as readonly string[]).includes(f));
   if (unknown.length) return `unknown file: ${unknown.join(', ')}`;
   /* Kept in the fixed order, so the same choice is always stored the same way. */
-  const files = FILE_NAMES.filter((f) => raw.includes(f));
+  const files = ALL_FILES.filter((f) => raw.includes(f));
   if (!files.length) return 'nothing selected to export';
   return files;
+}
+
+/** Every expense of the garage dated inside the period, with its supplier.
+ *  Paged: a request returns at most 1000 rows, and a year of a busy garage's
+ *  expenses is more than that. A short file would look complete. */
+// deno-lint-ignore no-explicit-any
+async function loadExpenses(admin: any, garageId: string, start: string, end: string): Promise<ExpenseRow[]> {
+  const PAGE = 1000;
+  const out: ExpenseRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin.from('supplier_expenses')
+      .select('id, expense_date, reference, category, description, lines, subtotal, vat, total, paid, cheque_number, cheque_date, suppliers(name, tax_id)')
+      .eq('garage_id', garageId)
+      .gte('expense_date', start)
+      .lte('expense_date', end)
+      .order('expense_date')
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`could not read the expenses: ${error.message}`);
+    // deno-lint-ignore no-explicit-any
+    for (const r of (data ?? []) as any[]) {
+      out.push({
+        expense_date: r.expense_date,
+        supplier_name: r.suppliers?.name ?? null,
+        supplier_tax_id: r.suppliers?.tax_id ?? null,
+        reference: r.reference,
+        category: r.category,
+        description: r.description,
+        lines: r.lines,
+        subtotal: r.subtotal,
+        vat: r.vat,
+        total: r.total,
+        paid: r.paid,
+        cheque_number: r.cheque_number,
+        cheque_date: r.cheque_date,
+      });
+    }
+    if (!data || data.length < PAGE) return out;
+  }
 }
 
 Deno.serve(async (req) => {
@@ -172,16 +223,21 @@ Deno.serve(async (req) => {
 
     const files = readFiles(body.files);
     if (typeof files === 'string') return json({ error: files }, 400);
+    /* What the provider builds, and whether we build the expenses file. */
+    const providerFiles = files.filter((f): f is FileName => f !== EXPENSES_FILE);
+    const withExpenses = files.includes(EXPENSES_FILE);
 
     /* What goes INTO the books. Absent means include it — the default that is
        safe for a bookkeeper is everything. The page no longer offers these; they
        are honoured for a page loaded before this deploy. */
     const flag = (v: unknown) => v === undefined || v === null || v === true;
     const docs = flag(body.export_docs);
-    const expenses = flag(body.export_expenses);
+    /* Never from the provider, whatever the page says: expenses go in
+       expenses.xlsx. See the note at the top. */
+    const expenses = false;
     const clients = flag(body.export_clients);
     const suppliers = flag(body.export_suppliers);
-    if (!docs && !expenses && !clients && !suppliers) {
+    if (providerFiles.length && !docs && !clients && !suppliers) {
       return json({ error: 'nothing selected to export' }, 400);
     }
 
@@ -193,19 +249,39 @@ Deno.serve(async (req) => {
 
     const { data: cfg } = await admin.from('garage_billing')
       .select('provider, active, bookkeeping_software').eq('garage_id', garageId).maybeSingle();
-    if (!cfg || !cfg.active) return json({ error: 'accounting is not configured for this garage' }, 400);
-    /* Never guessed. The two softwares need different files, and the wrong one
-       imports without complaint. */
-    const software = cfg.bookkeeping_software;
-    if (!isSoftware(software)) {
-      return json({ error: "the garage's bookkeeping software (ריווחית / חשבשבת) is not set — ask support to set it" }, 400);
+
+    /* The provider is needed only for the provider's files. The expenses file
+       alone needs neither the provider nor the software. */
+    const software: string | null = isSoftware(cfg?.bookkeeping_software) ? cfg!.bookkeeping_software : null;
+    let parts: ReturnType<typeof planParts> = [];
+    let adapter: InvoiceProvider | null = null;
+    let credentials: ProviderCredentials | null = null;
+    if (providerFiles.length) {
+      if (!cfg || !cfg.active) return json({ error: 'accounting is not configured for this garage' }, 400);
+      /* Never guessed. The two softwares need different files, and the wrong
+         one imports without complaint. */
+      if (!isSoftware(software)) {
+        return json({ error: "the garage's bookkeeping software (ריווחית / חשבשבת) is not set — ask support to set it" }, 400);
+      }
+      parts = planParts(software, providerFiles);
+      adapter = ADAPTERS[cfg.provider] ?? null;
+      if (!adapter) return json({ error: `unknown provider: ${cfg.provider}` }, 400);
+      const { data: sec } = await admin.from('garage_billing_secrets').select('credentials').eq('garage_id', garageId).maybeSingle();
+      if (!sec?.credentials) return json({ error: 'accounting credentials missing for this garage' }, 400);
+      credentials = sec.credentials as ProviderCredentials;
     }
-    const parts = planParts(software, files);
-    const adapter = ADAPTERS[cfg.provider];
-    if (!adapter) return json({ error: `unknown provider: ${cfg.provider}` }, 400);
-    const { data: sec } = await admin.from('garage_billing_secrets').select('credentials').eq('garage_id', garageId).maybeSingle();
-    if (!sec?.credentials) return json({ error: 'accounting credentials missing for this garage' }, 400);
-    const credentials = sec.credentials as ProviderCredentials;
+
+    /* The expenses file is built BEFORE the export row exists, so a failure
+       here leaves nothing behind and orders nothing. */
+    let expensesBytes: Uint8Array | null = null;
+    if (withExpenses) {
+      try {
+        const rows = await loadExpenses(admin, garageId, startDate, endDate);
+        expensesBytes = expensesXlsx(rows, { start: startDate, end: endDate }, (f) => zipSync(f));
+      } catch (e) {
+        return json({ error: `expenses.xlsx: ${e instanceof Error ? e.message : String(e)}` }, 500);
+      }
+    }
 
     const { data: { user } } = await userClient.auth.getUser();
 
@@ -222,11 +298,34 @@ Deno.serve(async (req) => {
       export_expenses: expenses,
       export_clients: clients,
       export_suppliers: suppliers,
-      provider: cfg.provider,
-      format: parts.map((p) => p.plan.format).join('+'),
+      provider: cfg?.provider ?? 'icount',
+      format: [...parts.map((p) => p.plan.format), ...(withExpenses ? ['expenses'] : [])].join('+'),
       requested_by: user?.id ?? null,
     }).select('id, start_date, end_date, status, created_at, files, software').single();
     if (iErr || !row) return json({ error: iErr?.message ?? 'could not record the export' }, 500);
+
+    /* Stored and recorded before anything is ordered: the provider's callback
+       decides the export is ready only when every ticked file has a size, so
+       this one must already have its own when the last callback comes. */
+    if (expensesBytes) {
+      const { error: upErr } = await admin.storage.from(BUCKET).upload(
+        exportPath(garageId, row.id, EXPENSES_FILE),
+        expensesBytes,
+        { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: true },
+      );
+      const sizes = { [EXPENSES_FILE]: expensesBytes.byteLength };
+      const { error: szErr } = upErr ? { error: null } : await admin.from('bookkeeping_exports')
+        .update(parts.length
+          ? { file_sizes: sizes }
+          /* Nothing to wait for: ready now. */
+          : { file_sizes: sizes, file_bytes: expensesBytes.byteLength, status: 'ready', ready_at: new Date().toISOString() })
+        .eq('id', row.id);
+      if (upErr || szErr) {
+        await admin.from('bookkeeping_exports').delete().eq('id', row.id);
+        return json({ error: `could not store expenses.xlsx: ${(upErr ?? szErr)!.message}` }, 500);
+      }
+      if (!parts.length) return json({ export: { ...row, status: 'ready' } });
+    }
 
     const partRows = parts.map((p) => ({
       export_id: row.id,
@@ -259,8 +358,8 @@ Deno.serve(async (req) => {
         continue;
       }
       try {
-        await adapter.exportBookkeeping({
-          credentials,
+        await adapter!.exportBookkeeping({
+          credentials: credentials!,
           format: p.plan.format,
           startDate,
           endDate,

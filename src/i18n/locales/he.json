@@ -1231,12 +1231,14 @@
     "files": {
       "movein_dat": "תנועות",
       "heshin_dat": "לקוחות וספקים",
-      "heshin_prm": "הגדרות כרטיסים"
+      "heshin_prm": "הגדרות כרטיסים",
+      "expenses_xlsx": "הוצאות (אקסל)"
     },
     "explainer": "הקבצים יופיעו ברשימה כשהם מוכנים - זה לוקח כמה דקות, ואפשר לעזוב את המסך",
     "order": "צור קובץ ייצוא",
     "orderFor": "הזמן קבצים ל{{software}}",
     "ordered": "היצוא הוזמן. הקבצים יופיעו ברשימה בעוד כמה דקות.",
+    "expensesReady": "קובץ ההוצאות מוכן ברשימה",
     "downloading": "הקובץ יורד",
     "downloadZip": "הורד ZIP",
     "preparing": "בהכנה…",
@@ -1274,7 +1276,8 @@
     "downloadFile": {
       "movein_dat": "הורד רק את movein.dat",
       "heshin_dat": "הורד רק את heshin.dat",
-      "heshin_prm": "הורד רק את heshin.prm"
+      "heshin_prm": "הורד רק את heshin.prm",
+      "expenses_xlsx": "הורד רק את קובץ ההוצאות"
     },
     "details": {
       "open": "פרטים",

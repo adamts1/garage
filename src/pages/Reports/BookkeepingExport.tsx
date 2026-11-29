@@ -1,5 +1,5 @@
 import {
-  BOOKKEEPING_FILES, bookkeepingExportUrl, garageName, getBookkeepingSettings, isGarageAdmin, listBookkeepingExports,
+  BOOKKEEPING_FILES, PROVIDER_FILES, bookkeepingExportUrl, garageName, getBookkeepingSettings, isGarageAdmin, listBookkeepingExports,
   requestBookkeepingExport, retryBookkeepingExport, sendBookkeepingExport, setAccountantEmail,
   setBookkeepingSoftware, subscribeToBookkeepingExports,
   type BookkeepingExport, type BookkeepingFile, type BookkeepingSoftware,
@@ -109,9 +109,10 @@ export default function BookkeepingExport() {
   const [accountantEmail, setAccountantEmailState] = useState<string | null>(null);
   const [preset, setPreset] = useState<string>('lastMonth');
   const [range, setRange] = useState<DateRange>(() => presetRange('lastMonth', new Date()));
-  const [picked, setPicked] = useState<Record<BookkeepingFile, boolean>>({
-    'movein.dat': true, 'heshin.dat': true, 'heshin.prm': true,
-  });
+  /* Everything ticked to start with. */
+  const [picked, setPicked] = useState<Record<BookkeepingFile, boolean>>(
+    () => Object.fromEntries(BOOKKEEPING_FILES.map((f) => [f, true])) as Record<BookkeepingFile, boolean>,
+  );
 
   const load = useCallback(
     () => listBookkeepingExports().then(setRows).catch((e) => dispatch(showError(e))),
@@ -181,7 +182,10 @@ export default function BookkeepingExport() {
   /* Both ends are required. An open-ended bookkeeping export is either
      everything the garage has ever done or nothing at all. */
   const chosen = BOOKKEEPING_FILES.filter((f) => picked[f]);
-  const valid = Boolean(software) && Boolean(range.from && range.to) && range.to >= range.from && chosen.length > 0;
+  /* The software matters only for the provider's files; the expenses
+     spreadsheet is the same for everyone. */
+  const needsSoftware = chosen.some((f) => PROVIDER_FILES.includes(f));
+  const valid = (!needsSoftware || Boolean(software)) && Boolean(range.from && range.to) && range.to >= range.from && chosen.length > 0;
 
   const order = async () => {
     if (!valid) return;
@@ -191,8 +195,9 @@ export default function BookkeepingExport() {
         endDate: range.to,
         files: chosen,
       }));
-      /* Says what did NOT happen: the button finished and there is no file yet. */
-      dispatch(showInfo('bookkeeping.ordered'));
+      /* Says what did NOT happen: the button finished and there is no file yet.
+         Unless only the expenses file was asked for — that one we build at once. */
+      dispatch(needsSoftware ? showInfo('bookkeeping.ordered') : showSuccess('bookkeeping.expensesReady'));
       void load();
     } catch (e) {
       dispatch(showError(e));
