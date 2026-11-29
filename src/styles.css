@@ -143,18 +143,7 @@ button {
   border-radius: 20px;
 }
 
-.status-badge {
-  display: inline-flex;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 999px;
-  background: rgba(34, 197, 94, 0.18);
-  color: var(--ok-soft);
-  font-weight: 700;
-}
-
 .footer-note {
-  margin-top: 10px;
   color: var(--steel);
   font-size: 15px;
 }
@@ -547,16 +536,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   font-weight: 700;
 }
 .sidebar-footer { background: rgba(240, 235, 216, 0.05); border-radius: 16px; padding: 14px; }
-.status-badge {
-  background: var(--slate);
-  color: var(--sand);
-  border-radius: 10px;
-  padding: 9px 16px;
-  width: 100%;
-  justify-content: center;
-  font-size: 15px;
-}
-.footer-note { color: var(--steel); font-size: 14px; text-align: center; }
+.sidebar:not(.is-rail) .sidebar-footer { background: none; padding: 0; }
+.footer-note { color: var(--steel); font-size: 14px; text-align: center; margin-bottom: 12px; }
 .pin { color: var(--sand); }
 
 /* buttons - flat */
@@ -1485,22 +1466,44 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
   line-height: 1;
 }
 
-/* Who is signed in, in the sidebar footer above sign-out. The footer sits on the
-   dark rail, so these read against it rather than against a white panel. */
+/* Who is signed in, and the way out, as one card at the foot of the open rail.
+   The footer sits on the dark rail, so these read against it rather than
+   against a white panel. */
 .who {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-bottom: 12px;
+  gap: 10px;
   min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(240, 235, 216, 0.06);
 }
+.who-text { flex: 1; }
+
+/* Sign-out sits at the card's far end behind a hairline, so it reads as its own
+   action rather than as part of the name. */
+.who-sign-out {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  padding: 4px 0 4px 2px;
+  padding-inline-start: 12px;
+  border: none;
+  border-inline-start: 1px solid rgba(240, 235, 216, 0.14);
+  border-radius: 0;
+  background: transparent;
+  color: var(--steel, #748cab);
+  cursor: pointer;
+}
+.who-sign-out:hover { color: var(--sand, #f0ebd8); }
 
 .who-avatar {
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   /* Falls back to the palette's mid tone for an account with no worker row —
      the inline style supplies the person's own colour when there is one. */

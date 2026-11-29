@@ -681,7 +681,6 @@
     "items": "פריטים",
     "reports": "דוחות",
     "archive": "כ. עבודה",
-    "open": "פתוח",
     "activeTickets": "{{count}} כרטיסים פעילים",
     "signOut": "התנתקות",
     "signedInAs": "מחובר: {{name}}",
