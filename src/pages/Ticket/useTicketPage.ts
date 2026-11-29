@@ -1,5 +1,5 @@
 import {
-  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isBill, isGarageAdmin, isUsablePhone, issueInvoice, listInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, updateCustomer, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
+  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isBill, isGarageAdmin, isUsablePhone, issueInvoice, listTicketInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, updateCustomer, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
 } from '@garage/shared';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
@@ -167,8 +167,8 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
   useEffect(() => {
     let alive = true;
     const load = () => {
-      void listInvoices()
-        .then((all) => { if (alive) setTicketDocs(all.filter((i) => i.ticketKey === ticket.k)); })
+      void listTicketInvoices(ticket.k)
+        .then((docs) => { if (alive) setTicketDocs(docs); })
         .catch(() => {});   // an absent invoice panel beats a broken page
       void unclaimedCardPayments(ticket.k)
         .then((u) => { if (alive) setUnclaimed(u); })
@@ -176,7 +176,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
       void pendingPayments(ticket.k).then((p) => { if (alive) setPending(p); });
     };
     load();
-    const off = subscribeToInvoices(load);
+    const off = subscribeToInvoices(load, ticket.k);
     return () => { alive = false; off(); };
   }, [ticket.k]);
 
@@ -229,8 +229,14 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
 
   useEffect(() => {
     void loadCustomer().catch(() => {});
-    return subscribeToTable('customers', () => void loadCustomer().catch(() => {}));
-  }, [loadCustomer]);
+    /* Only this ticket's record when it has one; a phone lookup has no id to
+       watch, so it hears the garage's customers as before. */
+    return subscribeToTable(
+      'customers',
+      () => void loadCustomer().catch(() => {}),
+      ticket.customerId ? `id=eq.${ticket.customerId}` : undefined,
+    );
+  }, [loadCustomer, ticket.customerId]);
 
   /* The stored ת״ז becomes the field's starting value — and re-becomes it
      whenever the record itself changes, unless it is being edited right now. */
@@ -544,7 +550,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     const bill = await issueNow('tax_invoice');
     if (parts.length === 0) return;
     const { receipt, owed: stillOwed } = await run('busy.collecting', () => collectInvoice(bill.id, parts));
-    setTicketDocs((await listInvoices()).filter((i) => i.ticketKey === ticket.k));
+    setTicketDocs(await listTicketInvoices(ticket.k));
     dispatch(showSuccess('collect.donePartial', {
       docnum: receipt.docnum,
       amount: money(receipt.total),
@@ -603,7 +609,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     setBusy(true);
     try {
       const { receipt, owed: left } = await run('busy.collecting', () => collectInvoice(invoice.id, parts));
-      setTicketDocs((await listInvoices()).filter((i) => i.ticketKey === ticket.k));
+      setTicketDocs(await listTicketInvoices(ticket.k));
 
       if (left <= 0) {
         /* Through save(), so it reaches the database and the board the way any
@@ -757,7 +763,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
          The wait says so, rather than blaming the invoice for it. */
       const { cancelled, note, refunded } = await run(answer.refundToCard ? 'busy.refundingCard' : 'busy.crediting',
         () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard));
-      setTicketDocs((await listInvoices()).filter((i) => i.ticketKey === ticket.k));
+      setTicketDocs(await listTicketInvoices(ticket.k));
 
       if (cancelled) {
         /* Through save(), not setDraft: this has to reach the database and the
