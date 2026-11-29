@@ -11,6 +11,7 @@
 
 import { laborCharged, partUnitCharged, type TicketWork } from './catalog';
 import { getClient, invokeError } from './client';
+import { watchChanges } from './realtime';
 import { fetchAll } from './paging';
 import { partInstallments, paymentsTotal, type CardType, type PayMethod, type PaymentPart } from './payment';
 
@@ -169,6 +170,20 @@ export const listInvoices = async (): Promise<Invoice[]> => {
     .order('id')
     .range(from, to));
   return rows.map(rowToInvoice);
+};
+
+/** One ticket's documents, newest first: its bills, receipts and credit
+ *  notes. Asked of the database by ticket instead of loading the garage's
+ *  every invoice to keep a handful. */
+export const listTicketInvoices = async (ticketKey: string): Promise<Invoice[]> => {
+  const { data, error } = await getClient()
+    .from('invoices')
+    .select('*')
+    .eq('ticket_key', ticketKey)
+    .order('issued_at', { ascending: false })
+    .order('id');
+  if (error) throw error;
+  return (data ?? []).map(rowToInvoice);
 };
 
 /** Whether a ticket carries a live bill — a חשבונית מס or מס-קבלה still
@@ -525,14 +540,15 @@ export const issuableCredit = (
 /** Money is stored to the agora; JS addition is not. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Fires `onChange` whenever an invoice is issued or cancelled. */
-export const subscribeToInvoices = (onChange: () => void) => {
-  const channel = getClient()
-    .channel(`garage-invoices-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
+/** Fires `onChange` whenever an invoice is issued or cancelled, in this
+ *  garage, or only on one ticket's documents when `ticketKey` is given.
+ *  Invoices are never deleted, so no delete is missed by filtering. */
+export const subscribeToInvoices = (onChange: () => void, ticketKey?: string) =>
+  watchChanges(
+    ticketKey ? 'ticket-invoices' : 'invoices',
+    [{ table: 'invoices', ...(ticketKey ? { filter: `ticket_key=eq.${ticketKey}` } : {}) }],
+    onChange,
+  );
 
 /* ---------------- regrouping a frozen invoice under its works ----------------
 

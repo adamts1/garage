@@ -16,6 +16,7 @@
    20261112100000_bookkeeping_export_files.sql. */
 
 import { getClient } from './client';
+import { watchChanges } from './realtime';
 
 export type ExportStatus = 'requested' | 'ready' | 'error';
 
@@ -246,13 +247,10 @@ export const bookkeepingExportUrl = async (id: string, file: BookkeepingFile): P
 /* The row changes minutes after it is written, by a caller that is not this
    browser — so realtime is not a nicety here, it is the only thing that turns
    "being prepared" into a download without the user reloading the page. */
-export const subscribeToBookkeepingExports = (onChange: () => void) => {
-  const channel = getClient()
-    .channel(`garage-bookkeeping-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookkeeping_exports' }, onChange)
+export const subscribeToBookkeepingExports = (onChange: () => void) =>
+  watchChanges('bookkeeping', [
+    { table: 'bookkeeping_exports' },
     /* Sends too — including ones made by someone else in the garage, which is
        what lets the page warn before the same files go out twice. */
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookkeeping_export_emails' }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
+    { table: 'bookkeeping_export_emails' },
+  ], onChange);

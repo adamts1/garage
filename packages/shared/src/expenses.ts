@@ -10,6 +10,7 @@
    See docs/PRODUCTION.md §4c and migration 20260728000000_suppliers_and_expenses.sql. */
 
 import { getClient } from './client';
+import { watchChanges } from './realtime';
 import { fetchAll } from './paging';
 
 /* ---------------- suppliers ---------------- */
@@ -357,11 +358,5 @@ export const syncExpense = async (expenseId: string): Promise<SupplierExpense> =
   return rowToExpense(data.expense);
 };
 
-export const subscribeToExpenses = (onChange: () => void) => {
-  const channel = getClient()
-    .channel(`garage-expenses-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'supplier_expenses' }, onChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers' }, onChange)
-    .subscribe();
-  return () => void getClient().removeChannel(channel);
-};
+export const subscribeToExpenses = (onChange: () => void) =>
+  watchChanges('expenses', [{ table: 'supplier_expenses' }, { table: 'suppliers' }], onChange);

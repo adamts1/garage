@@ -45,7 +45,8 @@ vi.mock('@garage/shared', async (importActual) => {
     subscribeToTicketPhotos: vi.fn(() => () => {}),
     listWorkDefs: vi.fn(async () => []),
     listItems: vi.fn(async () => []),
-    listInvoices: (...a: unknown[]) => listInvoices(...a),
+    /* The screen asks for one ticket's documents; serve them out of the same list. */
+    listTicketInvoices: async (k: string) => ((await listInvoices()) as { ticketKey: string | null }[]).filter((i) => i.ticketKey === k),
     subscribeToInvoices: vi.fn(() => () => {}),
     updateCustomer: vi.fn(async () => {}),
     subscribeToTable: vi.fn(() => () => {}),
