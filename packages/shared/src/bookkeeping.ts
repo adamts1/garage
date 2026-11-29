@@ -20,8 +20,12 @@ import { getClient } from './client';
 export type ExportStatus = 'requested' | 'ready' | 'error';
 
 /** The files that can be asked for, in the order they are shown. */
-export const BOOKKEEPING_FILES = ['movein.dat', 'heshin.dat', 'heshin.prm'] as const;
+export const BOOKKEEPING_FILES = ['movein.dat', 'heshin.dat', 'heshin.prm', 'expenses.xlsx'] as const;
 export type BookkeepingFile = typeof BOOKKEEPING_FILES[number];
+
+/** The files the accounting provider builds, and which need the software set.
+ *  expenses.xlsx is built by us, from the expenses kept in this app. */
+export const PROVIDER_FILES: readonly BookkeepingFile[] = ['movein.dat', 'heshin.dat', 'heshin.prm'];
 
 /** The software the garage's bookkeeper imports into. It decides which files
  *  the provider is asked for — the two are not interchangeable. */
