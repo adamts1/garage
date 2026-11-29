@@ -232,3 +232,13 @@ export const IconExcel = ({ size = base.width }: { size?: number }) => (
     <path d="m5 8 5 8M10 8l-5 8" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
+
+/* Sign-out: a door with an arrow leaving it. The arrow points left, which in
+   the Hebrew (RTL) rail is "out" — towards the edge of the screen. */
+export const IconSignOut = ({ size = 19 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+    <path d="M10 8l-4 4 4 4" />
+    <path d="M6 12h10" />
+  </svg>
+);

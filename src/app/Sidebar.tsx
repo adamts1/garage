@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import {
   IconBoard, IconBox, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
-  IconPin, IconReports, IconToolbox, IconWrench,
+  IconPin, IconReports, IconSignOut, IconToolbox, IconWrench,
 } from '../icons';
 
 /* The sidebar and the routing table are the same list. A page that is not here
@@ -115,32 +115,40 @@ export default function Sidebar({
       <div className="sidebar-footer">
         {expanded ? (
           <>
-            {me && (
-              /* Above the sign-out button on purpose: the two questions are one
-                 question — who is this, and get me out. */
-              <div className="who">
-                <span
-                  className="who-avatar"
-                  /* Their own colour off the staff palette, so the initials here
-                     match the chip this person leaves on every ticket. */
-                  style={me.color ? { background: me.color } : undefined}
-                  aria-hidden
-                >
-                  {me.initials}
-                </span>
-                <span className="who-text">
-                  <span className="who-name">{me.name}</span>
-                  {/* The name can be a nickname two people answer to; the address
-                      is the account. Both, when the rail is open to hold them. */}
-                  {me.email && me.email !== me.name && (
-                    <span className="who-email" title={me.email}>{me.email}</span>
-                  )}
-                </span>
-              </div>
-            )}
-            <div className="status-badge">{t('nav.open')}</div>
             <div className="footer-note">{t('nav.activeTickets', { count: activeCount })}</div>
-            <button className="sign-out" onClick={onSignOut}>{t('nav.signOut')}</button>
+            {/* One card: who is this, and get me out — the two questions are one
+                question. Without a signed-in name the card still carries the exit. */}
+            <div className="who">
+              {me && (
+                <>
+                  <span
+                    className="who-avatar"
+                    /* Their own colour off the staff palette, so the initials here
+                       match the chip this person leaves on every ticket. */
+                    style={me.color ? { background: me.color } : undefined}
+                    aria-hidden
+                  >
+                    {me.initials}
+                  </span>
+                  <span className="who-text">
+                    <span className="who-name">{me.name}</span>
+                    {/* The name can be a nickname two people answer to; the address
+                        is the account. Both, when the rail is open to hold them. */}
+                    {me.email && me.email !== me.name && (
+                      <span className="who-email" title={me.email}>{me.email}</span>
+                    )}
+                  </span>
+                </>
+              )}
+              <button
+                className="who-sign-out"
+                onClick={onSignOut}
+                title={t('nav.signOut')}
+                aria-label={t('nav.signOut')}
+              >
+                <IconSignOut size={20} />
+              </button>
+            </div>
           </>
         ) : (
           <>
