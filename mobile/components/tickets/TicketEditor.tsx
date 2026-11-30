@@ -218,11 +218,20 @@ export default function TicketEditor({
      with no works is its own amount, exactly as the WhatsApp message treats it.
 
      printAsync resolves when the sheet is dismissed and rejects when it is
-     cancelled on iOS, which is not an error worth an alert. */
+     cancelled on iOS, which is not an error worth an alert.
+
+     The page size is given explicitly. On iOS expo-print turns the HTML into a
+     PDF itself before AirPrint sees it, ignores the document's @page rule, and
+     defaults to US Letter (612x792pt). Letter is 18mm shorter than the A4 the
+     sheet is laid out and fitted for, so the bottom of every work order spilled
+     onto a second sheet, while the same ticket printed from a computer was one
+     page. A4 in points. */
   const printTicket = async () => {
     setPrinting(true);
     try {
       await Print.printAsync({
+        width: 595,
+        height: 842,
         html: workOrderHtml(
           draft,
           {
