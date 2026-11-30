@@ -59,5 +59,14 @@
     "builds:android": "eas build:list --platform android --limit 5",
     "test": "vitest run"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-print"
+        ]
+      }
+    }
+  }
 }
