@@ -48,6 +48,24 @@ const MARGIN = 57;
 const PAGE_W = PAPER_W - MARGIN * 2;   // 680
 const PAGE_H = 1009;
 
+/* The same sheet, for a renderer that ignores @page and has to be told the
+   paper: expo-print on iOS. Its WKWebView print counts one point as one CSS
+   pixel and then shrinks the layout to between 79% and 88% (it varies with the
+   paper size; measured in the simulator, 2026-11-30). Handing it A4 at 96dpi
+   with this margin gives it a printable box of at least the 680x1009 the sheet
+   is laid out and fitted for, so the work order can only come out a little
+   smaller than on a computer, never longer. The PDF it makes has A4's
+   proportions, and AirPrint scales it onto the paper.
+
+   Given A4 in real points (595x842) instead, the printable box came out about
+   950 tall against a sheet of 991, and every work order put its last signature
+   line on a second sheet. */
+export const PRINT_PAGE_PX = {
+  width: PAPER_W,
+  height: PAPER_H,
+  margins: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
+} as const;
+
 /* The one-page fit's target height, and its floor. Explained beside FIT below;
    declared up here because the work order's own layout fills to exactly it. */
 const FIT_H = PAGE_H - 18;

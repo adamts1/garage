@@ -13,11 +13,11 @@
 
 import * as Print from 'expo-print';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  isCancelled, listWorkers, ticketHasLiveBill, waMessage, waNumber, workOrderHtml, worksSummary,
+  isCancelled, listWorkers, PRINT_PAGE_PX, ticketHasLiveBill, waMessage, waNumber, workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
@@ -220,18 +220,17 @@ export default function TicketEditor({
      printAsync resolves when the sheet is dismissed and rejects when it is
      cancelled on iOS, which is not an error worth an alert.
 
-     The page size is given explicitly. On iOS expo-print turns the HTML into a
-     PDF itself before AirPrint sees it, ignores the document's @page rule, and
-     defaults to US Letter (612x792pt). Letter is 18mm shorter than the A4 the
-     sheet is laid out and fitted for, so the bottom of every work order spilled
-     onto a second sheet, while the same ticket printed from a computer was one
-     page. A4 in points. */
+     On iOS the page is given explicitly. expo-print turns the HTML into a PDF
+     itself before AirPrint sees it and ignores the document's @page rule, so
+     left alone the last signature line went onto a second sheet. Why these
+     numbers rather than A4 in points: see PRINT_PAGE_PX. Android is left alone:
+     it honours @page and already prints one sheet, and there these values
+     would become a non-standard paper size. */
   const printTicket = async () => {
     setPrinting(true);
     try {
       await Print.printAsync({
-        width: 595,
-        height: 842,
+        ...(Platform.OS === 'ios' ? PRINT_PAGE_PX : {}),
         html: workOrderHtml(
           draft,
           {
