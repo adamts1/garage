@@ -1,6 +1,7 @@
 import { COLUMNS, isArchived, isCancelled, searchLegacyTickets, shekel, workerChip, type Ticket, type WorkerMap } from '@garage/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Filter, FilterBar } from '../../components/FilterBar';
 import { Pill } from '../../components/Pill';
@@ -37,7 +38,15 @@ const matchesStatus = (ticket: Ticket, status: StatusFilter): boolean => {
  *  over can bring tens of thousands. Each opens read-only. */
 function LegacyArchive({ onOpenTicket }: { onOpenTicket: (k: string) => void }) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
+  /* Kept in the address with the tab, so coming back from a card finds the
+     search as it was left. */
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q') ?? '';
+  const setQuery = (q: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (q) next.set('q', q); else next.delete('q');
+    return next;
+  }, { replace: true });
   const { rows, total, pager, loaded, searching } = useServerPage(searchLegacyTickets, query);
   const columns: Column<Ticket>[] = [
     { key: 'k', header: 'archive.fields.key', width: 96, cellClassName: styles.key, render: (x) => x.k },
@@ -78,7 +87,11 @@ export interface ArchivePageProps {
 
 export default function ArchivePage({ tickets, workerChips, onOpenTicket }: ArchivePageProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<TabId>('own');
+  /* The tab lives in the address (?tab=legacy): opening a card and pressing
+     back returns to the tab it was opened from, not to the first one. */
+  const [params, setParams] = useSearchParams();
+  const tab: TabId = params.get('tab') === 'legacy' ? 'legacy' : 'own';
+  const setTab = (id: TabId) => setParams(id === 'legacy' ? { tab: 'legacy' } : {}, { replace: true });
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
 
