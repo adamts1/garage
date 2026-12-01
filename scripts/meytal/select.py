@@ -1,6 +1,6 @@
 """Choose what comes over from a Meytal (מיטל) export and write import.json.
 
-usage: python3 -I scripts/meytal/select.py <export dir> <since YYYY-MM-DD> <out json>
+usage: python3 -I scripts/meytal/select.py <export dir> <since YYYY-MM-DD> <out json> [<until YYYY-MM-DD>]
 
 The export is the JSON the garage's old program was read into (customers.json,
 vehicles.json, visits_<year>.json, see its README). import.json has the shape
@@ -12,10 +12,15 @@ Rules (agreed 2026-12-01, the same as Ricbi's):
 - cars: every car of an imported customer. A car whose owner is not imported
   (no phone) still comes if it has a visit in range, on its own, without an owner.
 - history: visits from <since> on that name a plate. Counter sales (no plate) stay out.
+- <until>: the last day the old program was the garage's only one. A garage
+  that kept it running beside this app (אי-תן: first ticket here 2026-10-28, Meytal on
+  to 2026-11-30) has those visits as its own tickets already; bringing them
+  too would show each one twice in a car's history.
 """
 import glob, json, os, re, sys, collections
 
 SRC, SINCE, OUT = sys.argv[1:4]
+UNTIL = sys.argv[4] if len(sys.argv) > 4 else '9999-12-31'
 load = lambda f: json.load(open(f, encoding='utf-8-sig'))
 name_key = lambda n: re.sub(r'\s+', ' ', (n or '').strip()).lower()
 digits = lambda p: re.sub(r'\D', '', p or '')
@@ -60,6 +65,8 @@ in_range = []
 for v in visits.values():
     if iso(v['date']) < SINCE:
         stats['visit: older than cutoff'] += 1
+    elif iso(v['date']) > UNTIL:
+        stats['visit: after the garage moved here (its own tickets)'] += 1
     elif not plate_key(v['plate']):
         stats['visit: no plate (counter sale)'] += 1
     else:
