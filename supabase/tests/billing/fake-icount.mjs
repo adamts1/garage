@@ -3,6 +3,7 @@
 import http from 'node:http';
 let mode = 'ok', delayMs = 0, docnum = 5000;
 const creates = [];
+const made = new Set();
 http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -11,12 +12,20 @@ http.createServer((req, res) => {
     if (req.url === '/__mode') { ({ mode, delayMs = 0 } = JSON.parse(body)); creates.length = 0; return send(200, { ok: true }); }
     if (req.url === '/__creates') return send(200, creates);
     const path = req.url.replace(/^\/api\/v3\.php\//, '');
-    if (path === 'doc/info') return send(200, { status: true, doc_info: {} });
+    if (path === 'doc/info') {
+      /* Every document this fake ever created, across modes — so a lookup can
+         find one whose answer was lost. Anything else: iCount's "no such". */
+      const { docnum: asked } = JSON.parse(body || '{}');
+      if (!asked || !made.has(String(asked))) return send(200, { status: false, reason: 'doc not found' });
+      return send(200, { status: true, doc_info: { doc_id: `id-${asked}`, issue_date: new Date().toISOString().slice(0, 10) } });
+    }
     if (path !== 'doc/create') return send(200, { status: true });
     const parsed = JSON.parse(body);
     if (mode === 'refuse') return send(200, { status: false, reason: 'refused by fake' });
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    if (mode === 'html_nothing_created') return send(502, null, '<html>bad gateway</html>');   // failed before creating: what 2026-11-30 turned out to be
     const n = String(++docnum);
+    made.add(n);
     creates.push({ docnum: n, doctype: parsed.doctype, cc: parsed.cc ?? null, cash: parsed.cash ?? null });
     if (mode === 'created_then_html') return send(502, null, '<html>bad gateway</html>');   // created, but the answer is lost
     return send(200, { status: true, docnum: n, doc_url: `https://fake/${n}.pdf` });

@@ -10,6 +10,7 @@ import { Pill } from '../../components/Pill';
 import { PagedTable, type Column } from '../../components/Table';
 import { IconCard, IconCheck, IconDoc } from '../../icons';
 import InvoiceDetail from './InvoiceDetail';
+import UnissuedSales from './UnissuedSales';
 import styles from './InvoicesPage.module.css';
 import { useInvoices, type DocTypeFilter, type StatusFilter } from './useInvoices';
 
@@ -150,6 +151,14 @@ export default function InvoicesPage({ onOpenTicket, tickets }: InvoicesPageProp
             </Button>
           </>
         )}
+      />
+
+      {/* Above the ledger: a sale here is money the garage took or is owed
+          with no document yet, which matters more than any row below. */}
+      <UnissuedSales
+        sales={inv.unissued}
+        onIssueAgain={(u) => void inv.counterSale(u)}
+        onSettle={(u, outcome) => void inv.settleSale(u, outcome)}
       />
 
       <KpiRow>

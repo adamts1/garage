@@ -8,7 +8,7 @@
 
 import type {
   InvoiceItem, InvoiceProvider, IssueInput, CollectInput, CancelInput, ExportBookkeepingInput, IssuedDoc,
-  PaymentPart, ProviderCredentials, RecordExpenseInput, RecordedExpense,
+  LookupInput, PaymentPart, ProviderCredentials, RecordExpenseInput, RecordedExpense,
 } from './provider.ts';
 import { NotIssued } from './provider.ts';
 
@@ -354,6 +354,29 @@ export const icountAdapter: InvoiceProvider = {
     const docnum = String(data.docnum);
     const info = await docInfo(c, DOCTYPE.credit_note, docnum).catch(() => null);
     return { docnum, docId: info?.docId ?? null, pdfUrl: data.doc_url ?? null, allocationNumber: info?.allocationNumber ?? null, issueDate: info?.issueDate ?? null };
+  },
+
+  /* A document iCount already has. doc/info answers status:false for a number
+     it does not know, which `call` throws as NotIssued — "no such document".
+     doc_url is taken when doc/info carries it; that field has not been seen
+     on a live account (only doc/create's is verified), so a document recorded
+     this way may have no PDF link until someone adds it. */
+  async lookup(input: LookupInput): Promise<IssuedDoc> {
+    const c = readCreds(input.credentials);
+    const data = await call(c, 'doc/info', { doctype: DOCTYPE[input.docType], docnum: input.docnum });
+    const d = data.doc_info ?? {};
+    /* An empty answer is not evidence that the document exists: recording a
+       document on it could store one iCount never issued. */
+    if (!d.doc_id && !d.invoice_reference_number && !d.issue_date && !d.dateissued) {
+      throw new NotIssued(`iCount has no ${input.docType} numbered ${input.docnum}`);
+    }
+    return {
+      docnum: String(input.docnum),
+      docId: d.doc_id ? String(d.doc_id) : null,
+      pdfUrl: d.doc_url ? String(d.doc_url) : null,
+      allocationNumber: d.invoice_reference_number ? String(d.invoice_reference_number) : null,
+      issueDate: d.issue_date || d.dateissued || null,
+    };
   },
 
   // ---- expenses ----

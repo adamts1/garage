@@ -157,3 +157,83 @@
 .pdfLink:hover {
   background: var(--surface-2);
 }
+
+/* ---------- counter sales not issued (UnissuedSales) ---------- */
+
+.unissued {
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-top: 16px;
+}
+
+.unissuedHead {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--warn);
+}
+
+.unissuedTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.unissuedBody {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.unissuedList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.unissuedRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.unissuedWho {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.unissuedWho .muted {
+  font-size: 13px;
+}
+
+.unissuedAmount {
+  direction: ltr;
+}
+
+.unissuedActions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+  .unissuedRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .unissuedActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

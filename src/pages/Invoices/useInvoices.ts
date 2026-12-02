@@ -1,9 +1,10 @@
 import {
-  cardRefundable, creditInvoice, creditableRemainder, isGarageAdmin, listInvoices, money,
-  subscribeToInvoices, type CardRefundDone, type Invoice,
+  cardRefundable, creditInvoice, creditableRemainder, isGarageAdmin, listInvoices, listUnissuedSales, money,
+  resolveUnissuedSale, standaloneInputFrom, subscribeToInvoices, type CardRefundDone, type Invoice,
+  type UnissuedSale,
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { showError, showSuccess, useAppDispatch, useBusyRun, useModalResult } from '../../store';
+import { showError, showSuccess, useAppDispatch, useBusyRun, useConfirm, useModalResult, usePrompt } from '../../store';
 import { headline, netTotal } from './invoiceTotals';
 
 export type StatusFilter = 'all' | Invoice['status'];
@@ -29,6 +30,23 @@ export function useInvoices() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [docType, setDocType] = useState<DocTypeFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const prompt = usePrompt();
+
+  /* Counter sales that did not become a document (20261202090000). Admin
+     only: issuing and settling them is, and a member could do nothing with
+     the list but worry. Read again whenever the ledger changes, and after
+     every act on it below. */
+  const admin = isGarageAdmin();
+  const [unissued, setUnissued] = useState<UnissuedSale[]>([]);
+  const loadUnissued = useCallback(async () => {
+    if (!admin) return;
+    try {
+      setUnissued(await listUnissuedSales());
+    } catch (e) {
+      dispatch(showError(e));
+    }
+  }, [admin, dispatch]);
 
   useEffect(() => {
     let alive = true;
@@ -43,9 +61,10 @@ export function useInvoices() {
         .finally(() => { if (alive) setLoading(false); });
 
     void load();
-    const off = subscribeToInvoices(() => void load());
+    void loadUnissued();
+    const off = subscribeToInvoices(() => { void load(); void loadUnissued(); });
     return () => { alive = false; off(); };
-  }, [dispatch]);
+  }, [dispatch, loadUnissued]);
 
   /* Crediting from the ledger, not only from the ticket. This is the screen a
      bookkeeper works in — they arrive at a document number, not at a car — and
@@ -130,10 +149,16 @@ export function useInvoices() {
      asks a provider for a legal number, and the dialog's idempotency key is
      what covers the click that gets through anyway. */
   const [issuing, setIssuing] = useState(false);
-  const counterSale = useCallback(async () => {
+  const counterSale = useCallback(async (resume?: UnissuedSale) => {
     /* The dialog issues the document and settles with it once it exists —
-       see CounterSaleModal — so a failure leaves the form open to retry. */
-    const inv = await openCounterSale('counterSale', {});
+       see CounterSaleModal — so a failure leaves the form open to retry. A
+       stored sale goes in whole, with its own key. */
+    const inv = await openCounterSale('counterSale', resume?.sale
+      ? { resume: JSON.stringify(standaloneInputFrom({ ...resume, sale: resume.sale })) }
+      : {});
+    /* Whatever happened, the list may have changed: a sale issued, or one
+       that is now waiting to be checked. */
+    void loadUnissued();
     if (!inv) return;
     setIssuing(true);
     try {
@@ -151,7 +176,41 @@ export function useInvoices() {
     } finally {
       setIssuing(false);
     }
-  }, [dispatch, openCounterSale]);
+  }, [dispatch, loadUnissued, openCounterSale]);
+
+  /* Settling a sale that was not issued. Each asks first: every one of these
+     says something about a legal document that cannot be taken back. */
+  const settleSale = useCallback(async (u: UnissuedSale, outcome: 'not_created' | 'created' | 'dismiss') => {
+    const values = { customer: u.sale?.customer_name ?? '-', amount: u.amount == null ? '-' : money(u.amount) };
+    let docnum: string | undefined;
+    if (outcome === 'created' && !u.providerDocnum) {
+      const typed = await prompt({ titleKey: 'unissued.createdTitle', labelKey: 'unissued.createdLabel' });
+      docnum = typed?.trim();
+      if (!docnum) return;
+    } else {
+      const ok = await confirm({
+        titleKey: `unissued.confirm.${outcome}.title`,
+        bodyKey: `unissued.confirm.${outcome}.body`,
+        values: { ...values, docnum: u.providerDocnum ?? '' },
+        danger: outcome !== 'created',
+      });
+      if (!ok) return;
+    }
+    try {
+      const inv = await run('busy.settlingSale', () => resolveUnissuedSale(u.attemptId, outcome, docnum));
+      if (inv) {
+        setInvoices(await listInvoices());
+        setSelectedId(inv.id);
+        dispatch(showSuccess('unissued.recorded', { docnum: inv.docnum }));
+      } else {
+        dispatch(showSuccess(outcome === 'dismiss' ? 'unissued.dismissed' : 'unissued.cleared'));
+      }
+    } catch (e) {
+      dispatch(showError(e));
+    } finally {
+      void loadUnissued();
+    }
+  }, [confirm, dispatch, loadUnissued, prompt, run]);
 
   const clear = () => {
     setQuery('');
@@ -169,6 +228,8 @@ export function useInvoices() {
     crediting,
     counterSale,
     issuing,
+    unissued,
+    settleSale,
     /* Same rule as crediting: the function refuses a member, so the button is
        not offered to one. Typing a price into a document is the admin's act
        that pricing a work already was. */
