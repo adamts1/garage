@@ -31,7 +31,26 @@ function readCreds(c: ProviderCredentials): IcountCreds {
   return { cid, token };
 }
 
+/* How long each iCount call took, in the function's log: issuing a document
+   took 18-27s on production (2026-12-02) with no retries, and this tells which
+   call it is spent in. Only the path, the time and the outcome — never the
+   body, which carries customers and the token's account. */
 async function call(c: IcountCreds, path: string, body: Record<string, unknown>) {
+  const started = performance.now();
+  let outcome = 'error';
+  try {
+    const data = await send(c, path, body);
+    outcome = 'ok';
+    return data;
+  } catch (e) {
+    outcome = e instanceof NotIssued ? 'refused' : (e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'error');
+    throw e;
+  } finally {
+    console.log(`iCount ${path} ${Math.round(performance.now() - started)}ms ${outcome}`);
+  }
+}
+
+async function send(c: IcountCreds, path: string, body: Record<string, unknown>) {
   /* A timeout, a dropped connection or a reply that is not JSON throw as plain
      errors: the request may have been acted on. Only iCount's own "status:
      false" is a definite no, and only that throws NotIssued. */
