@@ -188,6 +188,7 @@
     "fields": {
       "name": "שם *",
       "phone": "טלפון *",
+      "phone2": "טלפון נוסף",
       "idNumber": "ת״ז",
       "email": "דוא״ל",
       "address": "כתובת",
