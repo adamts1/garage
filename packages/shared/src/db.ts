@@ -35,6 +35,10 @@ export interface Customer {
   id: string;
   name: string;
   phone: string | null;
+  /** A second number, optional ("טלפון נוסף"). Not part of the name+phone
+   *  identity rule. Optional here too: absent on a database before
+   *  20261203090000. */
+  phone2?: string | null;
   email: string | null;
   address: string | null;
   city: string | null;
@@ -543,6 +547,7 @@ const rowToTicket = (r: any): Ticket => ({
   flags: r.flags ?? [],
   blocked: r.blocked ?? undefined,
   phone: r.phone ?? undefined,
+  phone2: r.phone2 ?? undefined,
   email: r.email ?? undefined,
   address: r.address ?? undefined,
   km: r.km ?? undefined,
@@ -627,6 +632,10 @@ const ticketToRow = (t: Ticket) => ({
   due: t.due,
   blocked: t.blocked ?? null,
   phone: t.phone ?? null,
+  /* Sent only when the ticket carries it, so a save does not name a column a
+     database before 20261203090000 lacks. Copied from the customer by the
+     database when the ticket is opened (tickets_take_customer_phone2). */
+  ...(t.phone2 !== undefined && { phone2: t.phone2.trim() || null }),
   email: t.email ?? null,
   address: t.address ?? null,
   km: t.km ?? null,

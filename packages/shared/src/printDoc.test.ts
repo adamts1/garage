@@ -94,6 +94,18 @@ describe('workOrderHtml', () => {
   });
 });
 
+describe('workOrderHtml - second phone', () => {
+  it('prints the second phone when the customer has one', () => {
+    const html = workOrderHtml({ ...ticket, phone2: '03-5551234' }, totals);
+    expect(html).toContain('טלפון נוסף');
+    expect(html).toContain('03-5551234');
+  });
+
+  it('adds no line when there is none', () => {
+    expect(workOrderHtml(ticket, totals)).not.toContain('טלפון נוסף');
+  });
+});
+
 describe('carHistoryHtml', () => {
   const car = { id: 'car-1', plate: '12-345-67', manufacturer: 'קיה', model: 'נירו', year: '2022', km: '9000', vehicle_code: '4111' };
   const owners = [{ id: 'a', name: 'דנה', phone: null }, { id: 'b', name: 'יוסי', phone: null }];

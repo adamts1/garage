@@ -16,12 +16,13 @@ export type CustomerDraft = Omit<Customer, 'id'>;
 export { CUSTOMER_KINDS };
 
 export const blankCustomer: CustomerDraft = {
-  name: '', phone: '', email: '', address: '', city: '', kind: PRIVATE_CUSTOMER, id_number: '',
+  name: '', phone: '', phone2: '', email: '', address: '', city: '', kind: PRIVATE_CUSTOMER, id_number: '',
 };
 
 export const toDraft = (c: Customer): CustomerDraft => ({
   name: c.name,
   phone: c.phone ?? '',
+  phone2: c.phone2 ?? '',
   email: c.email ?? '',
   address: c.address ?? '',
   city: c.city ?? '',
@@ -35,6 +36,7 @@ export const toDraft = (c: Customer): CustomerDraft => ({
 export const toRow = (draft: CustomerDraft): CustomerDraft => ({
   ...draft,
   id_number: draft.id_number?.trim() || null,
+  phone2: draft.phone2?.trim() || null,
 });
 
 const onCustomersOrCars = (onChange: () => void) => {

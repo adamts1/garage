@@ -463,6 +463,7 @@ export const workOrderHtml = (
           <table class="kv">
             ${row('שם', t.customer)}
             ${row('טלפון', t.phone)}
+            ${t.phone2 ? row('טלפון נוסף', t.phone2) : ''}
             ${row('דוא״ל', t.email)}
             ${row('כתובת', t.address)}
           </table>
@@ -588,6 +589,7 @@ export const customerHistoryHtml = (c: Customer, tickets: readonly Ticket[]): st
         <section><table class="kv">
           ${row('שם', c.name)}
           ${row('טלפון', c.phone)}
+          ${c.phone2 ? row('טלפון נוסף', c.phone2) : ''}
           ${row('ת״ז / ח.פ', c.id_number)}
         </table></section>
         <section><table class="kv">

@@ -52,6 +52,11 @@ export function DetailsTab({
             <ReadOnly value={draft.phone} />
           </Field>
         </View>
+        {!!draft.phone2 && (
+          <Field label={t('ticket.fields.phone2')}>
+            <ReadOnly value={draft.phone2} />
+          </Field>
+        )}
         <Field label={t('ticket.fields.address')}>
           <ReadOnly value={draft.address} />
         </Field>
