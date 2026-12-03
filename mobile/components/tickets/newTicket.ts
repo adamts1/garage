@@ -31,6 +31,8 @@ export interface TicketForm {
   customerId: string | null;
   customerName: string;
   customerPhone: string;
+  /** Optional second number; not an identity field. */
+  customerPhone2: string;
   idNumber: string;
   address: string;
   email: string;
@@ -49,6 +51,7 @@ export const EMPTY_FORM: TicketForm = {
   customerId: null,
   customerName: '',
   customerPhone: '',
+  customerPhone2: '',
   idNumber: '',
   address: '',
   email: '',
@@ -163,6 +166,7 @@ export function buildNewTicket({
     flags: intakeFlags(form.keyReceived),
     works,
     phone: form.customerPhone,
+    phone2: form.customerPhone2,
     // Both ride to the customer record, not to a ticket column: the id says which
     // record, the ת״ז fills one that has none.
     customerId: form.customerId,

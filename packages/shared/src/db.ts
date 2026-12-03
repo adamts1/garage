@@ -834,7 +834,26 @@ export const createTicket = async (t: Ticket): Promise<{ key: string; job: strin
   });
   if (error) throw error;
   const r = data as { key: string; job: string };
+  await giveCustomerPhone2(r.key, t.phone2);
   return { key: r.key, job: r.job };
+};
+
+/* A second phone typed at intake belongs to the customer. create_ticket does
+   not know the column, so it is written to the customer the ticket resolved to
+   once the ticket exists; customers_propagate_to_tickets then puts it on this
+   (open) ticket. A blank leaves the customer's own number alone, the way a
+   blank ת״ז does. Never throws: the ticket is open and numbered by now, and an
+   error here would invite opening it a second time. */
+const giveCustomerPhone2 = async (key: string, phone2: string | undefined) => {
+  const wanted = phone2?.trim();
+  if (!wanted) return;
+  try {
+    const { data } = await getClient().from('tickets').select('customer_id').eq('key', key).maybeSingle();
+    const customerId = (data as { customer_id: string | null } | null)?.customer_id;
+    if (customerId) await getClient().from('customers').update({ phone2: wanted }).eq('id', customerId);
+  } catch (e) {
+    console.warn('second phone not saved on the customer', e);
+  }
 };
 
 /** `worksChanged` is false on a status drag, so we don't rewrite the works tables for nothing. */

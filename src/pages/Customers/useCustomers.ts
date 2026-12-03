@@ -16,13 +16,15 @@ export type CustomerDraft = Omit<Customer, 'id'>;
 export { CUSTOMER_KINDS };
 
 export const blankCustomer: CustomerDraft = {
-  name: '', phone: '', phone2: '', email: '', address: '', city: '', kind: PRIVATE_CUSTOMER, id_number: '',
+  name: '', phone: '', email: '', address: '', city: '', kind: PRIVATE_CUSTOMER, id_number: '',
 };
 
 export const toDraft = (c: Customer): CustomerDraft => ({
   name: c.name,
   phone: c.phone ?? '',
-  phone2: c.phone2 ?? '',
+  /* Only when the database has the column (20261203090000): a field the
+     record never had is not sent back. */
+  ...(c.phone2 !== undefined && { phone2: c.phone2 ?? '' }),
   email: c.email ?? '',
   address: c.address ?? '',
   city: c.city ?? '',
@@ -33,10 +35,13 @@ export const toDraft = (c: Customer): CustomerDraft => ({
 /* The way back. The form holds '' for an empty ת״ז, and the database must get
    NULL: the unique index skips only NULL, so a stored '' made every later
    customer without a ת״ז a "duplicate" of the first one. */
-export const toRow = (draft: CustomerDraft): CustomerDraft => ({
+export const toRow = ({ phone2, ...draft }: CustomerDraft): CustomerDraft => ({
   ...draft,
   id_number: draft.id_number?.trim() || null,
-  phone2: draft.phone2?.trim() || null,
+  /* The second phone goes only when there is something to say about it — a
+     number, or the clearing of one — so that saving a customer never names a
+     column a database before 20261203090000 does not have. */
+  ...(phone2?.trim() ? { phone2: phone2.trim() } : phone2 !== undefined && { phone2: null }),
 });
 
 const onCustomersOrCars = (onChange: () => void) => {
