@@ -35,6 +35,8 @@
     "import:meytal": "node --env-file=.env.local scripts/ricbi/import-ricbi.mjs --source meytal",
     "connect-billing": "node --env-file=.env.local scripts/connect-billing.mjs",
     "connect-billing:prod": "node --env-file=.env.production.local scripts/connect-billing.mjs",
+    "rotate-billing-token": "node --env-file=.env.local scripts/rotate-billing-token.mjs",
+    "rotate-billing-token:prod": "node --env-file=.env.production.local scripts/rotate-billing-token.mjs",
     "connect-payments": "node --env-file=.env.local scripts/connect-payments.mjs",
     "connect-payments:prod": "node --env-file=.env.production.local scripts/connect-payments.mjs",
     "resolve-card-refund": "node --env-file=.env.local scripts/resolve-card-refund.mjs",
