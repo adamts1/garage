@@ -209,6 +209,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
             {CONTACT.phone && <a href={`tel:${CONTACT.phone}`} dir="ltr">{CONTACT.phone}</a>}
             {CONTACT.email && <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>}
             <a href="/privacy.html">{t.footer.privacy}</a>
+            <a href="/terms.html">{t.footer.terms}</a>
           </div>
           <div className={styles.stores} role="group" aria-label={t.footer.apps}>
             <span className={styles.store}>{APPLE_ICON}<span dir="ltr">iOS</span></span>
