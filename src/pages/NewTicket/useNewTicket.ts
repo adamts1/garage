@@ -47,6 +47,9 @@ export interface TicketForm {
   customerId: string | null;
   customerName: string;
   customerPhone: string;
+  /** Optional second number. Not an identity field: typing it does not let go
+   *  of a picked customer. */
+  customerPhone2: string;
   idNumber: string;
   address: string;
   email: string;
@@ -72,7 +75,7 @@ export interface TicketForm {
 
 export const emptyForm: TicketForm = {
   customerSearch: '', customerId: null,
-  customerName: '', customerPhone: '', idNumber: '',
+  customerName: '', customerPhone: '', customerPhone2: '', idNumber: '',
   address: '', email: '', city: '', zip: '',
   licensePlate: '', vehicleCode: '', manufacturer: '', model: '', year: '', km: '',
   details: '',
@@ -238,6 +241,7 @@ export function useNewTicket({
         customerId: c.id,
         customerName: c.name,
         customerPhone: c.phone ?? '',
+        customerPhone2: c.phone2 ?? '',
         idNumber: c.id_number ?? '',
         email: c.email ?? '',
         address: c.address ?? '',
@@ -467,6 +471,7 @@ export function useNewTicket({
       flags: intakeFlags(form.keyReceived),
       works,
       phone: form.customerPhone,
+      phone2: form.customerPhone2,
       // Both in transit to the customer record rather than to a ticket column:
       // the id says which record, the ת״ז fills one that has none.
       customerId: form.customerId,
