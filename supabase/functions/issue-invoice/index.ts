@@ -114,8 +114,22 @@ interface StandaloneRequest {
   /** Null on a tax invoice: it records no payment. */
   pay_method: string | null;
   pay_reference: string | null;
+  /** A card taken on a terminal the system does not talk to (2026-12-03):
+   *  what was typed from its slip, as a ticket's close dialog takes it. Only
+   *  on an invoice-receipt paid by card; absent when nothing was typed. */
+  card?: { installments?: number; card_last4?: string; approval_number?: string } | null;
   /** Pre-VAT, as every price here. */
   lines: Array<{ desc: string; qty: number; unit_price: number }>;
+}
+
+/** A counter sale's card details as one payment of the whole bill, or null
+ *  when there are none. Checked by readPayments, as a ticket's are. */
+function standaloneCardPart(r: StandaloneRequest, total: number): PaymentPart | null | string {
+  if (!r.card || r.pay_method !== 'card') return null;
+  const read = readPayments([{ method: 'card', amount: total, reference: r.pay_reference, ...r.card }]);
+  if (typeof read === 'string') return read;
+  if (!read || !hasCardDetails(read[0])) return null;
+  return read[0];
 }
 
 /** A counter sale's figures: the lines as typed, VAT on their sum. */
@@ -129,6 +143,10 @@ function standaloneTotals(items: Array<{ unitprice: number; quantity: number }>,
  *  just issued or found at the provider after its answer was lost. */
 function standaloneRow(garageId: string, provider: string, key: string, r: StandaloneRequest, doc: IssuedDoc, vatRate: number) {
   const { subtotal, vat, total } = standaloneTotals(r.lines.map((l) => ({ unitprice: l.unit_price, quantity: l.qty })), vatRate);
+  /* Checked before the document was issued; a stored request that no longer
+     reads simply records the method alone. */
+  const part = standaloneCardPart(r, total);
+  const cardPart = typeof part === 'string' ? null : part;
   return {
     garage_id: garageId,
     ticket_id: null,
@@ -152,8 +170,9 @@ function standaloneRow(garageId: string, provider: string, key: string, r: Stand
     vat_rate: vatRate,
     vat,
     total,
-    pay_method: r.pay_method,
-    pay_reference: r.pay_reference,
+    ...(cardPart
+      ? paymentColumns([cardPart])
+      : { pay_method: r.pay_method, pay_reference: r.pay_reference }),
     status: 'issued',
     idempotency_key: key,
   };
@@ -728,9 +747,16 @@ Deno.serve(async (req) => {
         vehicle_car: (body.vehicle_car as string) || null,
         pay_method: docType === 'invoice_receipt' ? (body.pay_method as string | null) ?? null : null,
         pay_reference: (body.pay_reference as string) || null,
+        card: docType === 'invoice_receipt' && body.pay_method === 'card' && body.card && typeof body.card === 'object'
+          ? body.card as StandaloneRequest['card']
+          : null,
         lines: items.map((i) => ({ desc: i.description, qty: i.quantity, unit_price: i.unitprice })),
       };
       const { total } = standaloneTotals(items, vatRate);
+      /* The card's details go on the receipt as a ticket's do; malformed ones
+         are refused here, before anything is reserved or issued. */
+      const cardPart = standaloneCardPart(request, total);
+      if (typeof cardPart === 'string') return json({ error: cardPart }, 400);
 
       /* The key is the target: two presses of one dialog arrive with the same
          one, and only the first gets past this. */
@@ -757,6 +783,7 @@ Deno.serve(async (req) => {
         },
         items,
         payMethod: request.pay_method,
+        payments: cardPart ? [cardPart] : undefined,
         total,
         note: vehicleNote(vehicle),
       }));

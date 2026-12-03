@@ -25,10 +25,11 @@
  */
 
 import {
-  addressLabel, errorMessage, issueStandaloneInvoice, money, PAY_METHODS, VAT,
-  type Invoice, type PartDef, type StandaloneInvoiceInput, type StandaloneLine,
+  addressLabel, cardPaymentsActive, DEFAULT_CARD_SETTINGS, errorMessage, installmentsAllowed, issueStandaloneInvoice,
+  money, PAY_METHODS, VAT,
+  type CardSettings, type Invoice, type PartDef, type StandaloneCard, type StandaloneInvoiceInput, type StandaloneLine,
 } from '@garage/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
@@ -59,6 +60,8 @@ export interface CounterSale {
   car: string;
   docType: 'invoice_receipt' | 'tax_invoice';
   payMethod: string | null;
+  /** Only with payMethod 'card', and only what was typed. */
+  card: StandaloneCard | null;
   lines: StandaloneLine[];
 }
 
@@ -114,6 +117,20 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   const [inclVat, setInclVat] = useState(false);
   const [docType, setDocType] = useState<CounterSale['docType']>(resume?.docType ?? 'invoice_receipt');
   const [payMethod, setPayMethod] = useState<string>(resume?.payMethod ?? 'cash');
+  /* A card taken on the garage's own terminal (2026-12-03), as the close
+     dialog takes one: installments, its last four digits and the approval
+     number off the slip, all optional, all printed on the receipt. */
+  const [installments, setInstallments] = useState(resume?.card?.installments ?? 1);
+  const [cardLast4, setCardLast4] = useState(resume?.card?.cardLast4 ?? '');
+  const [approval, setApproval] = useState(resume?.card?.approvalNumber ?? '');
+  /* The garage's installment limits. A failed read leaves the defaults: here
+     they only bound a number printed on the receipt, nothing is charged. */
+  const [cardSettings, setCardSettings] = useState<CardSettings>(DEFAULT_CARD_SETTINGS);
+  useEffect(() => {
+    let live = true;
+    cardPaymentsActive().then((s) => { if (live) setCardSettings(s); }, () => {});
+    return () => { live = false; };
+  }, []);
   /* A stored sale's lines are pre-VAT, as they were sent: כולל מע״מ starts
      off for them, which is what reproduces the same document. */
   const [rows, setRows] = useState<Row[]>(() => (resume?.lines.length
@@ -255,7 +272,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   const dismiss = () => { if (!issuing) answer(null); };
 
   const issue = async () => {
-    if (issuing || !canIssue) return;
+    if (issuing || !canIssue || last4Bad) return;
     const sale = result();
     setIssuing(true);
     try {
@@ -269,6 +286,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
         vehicleCar: sale.car || null,
         docType: sale.docType,
         payMethod: sale.payMethod,
+        card: sale.card,
         lines: sale.lines,
       });
       answer(inv);
@@ -289,6 +307,21 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
 
   const vatAmount = round2(subtotal * VAT);
   const total = round2(subtotal + vatAmount);
+  const byCard = docType === 'invoice_receipt' && payMethod === 'card';
+  const maxPlan = byCard ? installmentsAllowed(cardSettings, total) : 1;
+  const plan = Math.min(installments, maxPlan);
+  /* Half-typed digits are held, not dropped: the receipt would print less
+     than what is on screen. Empty is fine — every field is optional. */
+  const last4Bad = byCard && cardLast4 !== '' && !/^\d{4}$/.test(cardLast4);
+  const card = (): StandaloneCard | null => {
+    if (!byCard) return null;
+    const c: StandaloneCard = {
+      ...(plan > 1 ? { installments: plan } : {}),
+      ...(cardLast4 ? { cardLast4 } : {}),
+      ...(approval.trim() ? { approvalNumber: approval.trim() } : {}),
+    };
+    return Object.keys(c).length ? c : null;
+  };
   const result = (): CounterSale => ({
     idempotencyKey,
     customerName: customerName.trim(),
@@ -299,6 +332,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
     car: car.trim(),
     docType,
     payMethod: docType === 'invoice_receipt' ? payMethod : null,
+    card: card(),
     lines: billed ? billed.lines : typedLines,
   });
 
@@ -335,7 +369,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
           {/* Focus starts on Cancel, as it does on every dialog here that can
               create a document a credit note is the only way out of. */}
           <Button data-autofocus onClick={dismiss} disabled={issuing}>{t('common.cancel')}</Button>
-          <Button variant="primary" disabled={!canIssue || issuing} aria-busy={issuing} onClick={() => void issue()}>
+          <Button variant="primary" disabled={!canIssue || last4Bad || issuing} aria-busy={issuing} onClick={() => void issue()}>
             {issuing ? (
               <><span className={styles.spinner} aria-hidden /> {t('counterSale.issuing')}</>
             ) : t('counterSale.issueAs', { docType: t(`invoices.docType.${docType}`) })}
@@ -490,6 +524,32 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
                   <input className="input" dir="ltr" readOnly tabIndex={-1} value={money(total)} />
                 </Field>
               </div>
+              {byCard && (
+                <div className={styles.grid2}>
+                  {maxPlan > 1 && (
+                    <Field label="close.installments.label" hint="close.installments.hint">
+                      <select className="input" value={String(plan)} onChange={(e) => setInstallments(Number(e.target.value))}>
+                        {Array.from({ length: maxPlan }, (_, i) => i + 1).map((n) => (
+                          <option key={n} value={n}>
+                            {n === 1
+                              ? t('close.installments.single')
+                              : t('close.installments.option', { count: n, each: money(round2(total / n)) })}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                  <Field label="close.methods.cardRef" hint="close.optional"
+                    error={last4Bad ? t('counterSale.last4Invalid') : undefined}>
+                    <input className="input" dir="ltr" inputMode="numeric" maxLength={4} value={cardLast4}
+                      onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                  </Field>
+                  <Field label="close.methods.cardApproval" hint="close.optional">
+                    <input className="input" dir="ltr" value={approval}
+                      onChange={(e) => setApproval(e.target.value.replace(/[^0-9A-Za-z-]/g, '').slice(0, 20))} />
+                  </Field>
+                </div>
+              )}
             </section>
           )}
         </div>

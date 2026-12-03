@@ -117,7 +117,7 @@ export default function InvoicesPage({ onOpenTicket, tickets }: InvoicesPageProp
           columns={columns}
           rows={inv.shown}
           rowKey={(i) => i.id}
-          onRowClick={(i) => inv.setSelectedId(i.id === inv.selectedId ? null : i.id)}
+          onRowClick={(i) => inv.setSelectedId(i.id)}
           isRowSelected={(i) => i.id === inv.selectedId}
           footer={
             <span className={styles.footRow}>
@@ -254,6 +254,7 @@ export default function InvoicesPage({ onOpenTicket, tickets }: InvoicesPageProp
           canCredit={inv.canCredit}
           onCredit={() => void inv.credit(inv.selected!)}
           busy={inv.crediting}
+          onClose={() => inv.setSelectedId(null)}
         />
       )}
     </>
