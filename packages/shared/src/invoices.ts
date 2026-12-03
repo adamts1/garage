@@ -299,6 +299,16 @@ export interface StandaloneInvoiceInput {
   /** Only meaningful on an invoice-receipt: a tax invoice records no payment. */
   payMethod?: string | null;
   payReference?: string | null;
+  /** A card taken on a terminal the system does not talk to: what was typed
+   *  from its slip. Only with payMethod 'card'; each part optional. */
+  card?: StandaloneCard | null;
+}
+
+export interface StandaloneCard {
+  /** Regular installments (תשלומים); absent or 1 is a single payment. */
+  installments?: number;
+  cardLast4?: string;
+  approvalNumber?: string;
 }
 
 /** Issue a document with no work order behind it — a counter sale.
@@ -307,6 +317,12 @@ export interface StandaloneInvoiceInput {
  *  ticket is open to anyone because its amounts come from works that only an
  *  admin could price; here the amounts are typed, so the same hand has to be on
  *  it. A member calling this gets a 403, not a document. */
+const cardToBody = (c: StandaloneCard) => ({
+  ...(c.installments && c.installments > 1 ? { installments: c.installments } : {}),
+  ...(c.cardLast4 ? { card_last4: c.cardLast4 } : {}),
+  ...(c.approvalNumber ? { approval_number: c.approvalNumber } : {}),
+});
+
 export const issueStandaloneInvoice = async (input: StandaloneInvoiceInput): Promise<Invoice> => {
   const { data, error } = await getClient().functions.invoke('issue-invoice', {
     body: {
@@ -321,6 +337,7 @@ export const issueStandaloneInvoice = async (input: StandaloneInvoiceInput): Pro
       vehicle_car: input.vehicleCar ?? null,
       pay_method: input.payMethod ?? null,
       pay_reference: input.payReference ?? null,
+      ...(input.payMethod === 'card' && input.card ? { card: cardToBody(input.card) } : {}),
       lines: input.lines.map((l) => ({ desc: l.desc, qty: l.qty, unit_price: l.unit_price })),
     },
   });
@@ -346,6 +363,7 @@ export interface StoredCounterSale {
   vehicle_car: string | null;
   pay_method: string | null;
   pay_reference: string | null;
+  card?: { installments?: number; card_last4?: string; approval_number?: string } | null;
   lines: StandaloneLine[];
 }
 
@@ -404,6 +422,9 @@ export const standaloneInputFrom = (u: UnissuedSale & { sale: StoredCounterSale 
   docType: u.sale.doc_type,
   payMethod: u.sale.pay_method,
   payReference: u.sale.pay_reference,
+  card: u.sale.card
+    ? { installments: u.sale.card.installments, cardLast4: u.sale.card.card_last4, approvalNumber: u.sale.card.approval_number }
+    : null,
 });
 
 /** An admin settles a sale that was not issued.

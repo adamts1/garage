@@ -32,28 +32,11 @@
 
 /* ---------- detail panel ---------- */
 
-.detail {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 16px 18px;
-  margin-top: 16px;
-}
-
 .detailHead {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 14px;
-}
-
-.detailTitle {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .detailGrid {
@@ -67,6 +50,12 @@
   .detailGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* In the drawer, one column: the figures under the details, not squeezed
+   beside them in 580px. */
+.drawerGrid {
+  grid-template-columns: 1fr;
 }
 
 .kv {
@@ -136,7 +125,6 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin-top: 16px;
 }
 
 /* An <a>, not a Button — it opens the provider's own PDF, and middle-click and
