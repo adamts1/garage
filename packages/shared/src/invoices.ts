@@ -328,6 +328,102 @@ export const issueStandaloneInvoice = async (input: StandaloneInvoiceInput): Pro
   return rowToInvoice(data.invoice);
 };
 
+/* ---- counter sales that did not become a document (20261202090000) ----
+
+   A counter sale lives only in its dialog until the provider issues it. When
+   the provider refuses, or its answer is lost, the attempt keeps the sale as it
+   was asked for, and these list it until it is issued or settled. */
+
+/** A counter sale as issue-invoice stored it on its attempt: the request
+ *  body, checked. Snake_case, as stored. */
+export interface StoredCounterSale {
+  doc_type: BillDocType;
+  customer_name: string;
+  customer_id_number: string | null;
+  customer_address: string | null;
+  customer_phone: string | null;
+  vehicle_plate: string | null;
+  vehicle_car: string | null;
+  pay_method: string | null;
+  pay_reference: string | null;
+  lines: StandaloneLine[];
+}
+
+export interface UnissuedSale {
+  attemptId: string;
+  /** The sale's idempotency key. Issuing it again must carry this one, or
+   *  the lock cannot tell it is the same sale. */
+  key: string;
+  /** failed: the provider said no, nothing exists — issue it again or drop it.
+   *  unknown: no answer — a document may exist; someone must look.
+   *  orphaned: the provider issued it (providerDocnum), storing it failed. */
+  state: 'failed' | 'unknown' | 'orphaned';
+  createdAt: string;
+  /** VAT-inclusive, as billed. Null on attempts from before 2026-12-02. */
+  amount: number | null;
+  error: string | null;
+  providerDocnum: string | null;
+  /** Null on attempts from before 2026-12-02: the sale was not kept then. */
+  sale: StoredCounterSale | null;
+  /** Set once an admin checked the provider and found nothing. */
+  resolvedAt: string | null;
+}
+
+const rowToUnissued = (r: any): UnissuedSale => ({
+  attemptId: r.id,
+  key: r.target_id,
+  state: r.state,
+  createdAt: r.created_at,
+  amount: r.amount == null ? null : Number(r.amount),
+  error: r.error ?? null,
+  providerDocnum: r.provider_docnum ?? null,
+  sale: r.request ?? null,
+  resolvedAt: r.resolved_at ?? null,
+});
+
+/** This garage's counter sales whose last attempt did not end in a document,
+ *  newest first. */
+export const listUnissuedSales = async (): Promise<UnissuedSale[]> => {
+  const { data, error } = await getClient().from('counter_sales_not_issued')
+    .select('id, target_id, state, created_at, amount, error, provider_docnum, request, resolved_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(rowToUnissued);
+};
+
+/** The dialog's input for issuing a stored sale again — under its own key. */
+export const standaloneInputFrom = (u: UnissuedSale & { sale: StoredCounterSale }): StandaloneInvoiceInput => ({
+  idempotencyKey: u.key,
+  customerName: u.sale.customer_name,
+  customerIdNumber: u.sale.customer_id_number,
+  customerAddress: u.sale.customer_address,
+  customerPhone: u.sale.customer_phone,
+  vehiclePlate: u.sale.vehicle_plate,
+  vehicleCar: u.sale.vehicle_car,
+  lines: u.sale.lines,
+  docType: u.sale.doc_type,
+  payMethod: u.sale.pay_method,
+  payReference: u.sale.pay_reference,
+});
+
+/** An admin settles a sale that was not issued.
+ *    not_created  an unknown one: the provider has no such document.
+ *    created      an unknown or orphaned one: the provider has it, number
+ *                 `docnum` (orphaned ones know theirs). Looked up there and
+ *                 recorded; resolves with the stored document.
+ *    dismiss      a failed one that will not be issued: off the list. */
+export const resolveUnissuedSale = async (
+  attemptId: string,
+  outcome: 'not_created' | 'created' | 'dismiss',
+  docnum?: string,
+): Promise<Invoice | null> => {
+  const { data, error } = await getClient().functions.invoke('issue-invoice', {
+    body: { action: 'resolve_attempt', attempt_id: attemptId, outcome, ...(docnum ? { docnum } : {}) },
+  });
+  if (error) throw await invokeError(error);
+  return data?.invoice ? rowToInvoice(data.invoice) : null;
+};
+
 /** One receipt against a tax invoice, for every payment taken at this visit.
  *  Their sum is what is collected; it may be less than what is owed. */
 export const collectInvoice = async (

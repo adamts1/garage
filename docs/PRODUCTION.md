@@ -694,6 +694,17 @@ apps and both go dark. So schema first, then auth, then the flip.
 >   `update billing_attempts set state = 'done', invoice_id = '…' where id = '…';`
 >   Do **not** free the target without the row — billing again would issue a
 >   second document.
+>
+> **Counter sales (`issue_standalone`) are settled in the app** since
+> `20261202090000_counter_sale_attempts.sql`: each attempt keeps the sale it was
+> made with (`billing_attempts.request`), and the documents page lists every
+> counter sale whose last attempt did not end in a document (view
+> `counter_sales_not_issued`). An admin issues a failed one again under its own
+> key, removes it, or settles an `unknown` one after checking iCount — "not
+> created" (→ `failed`) or "created, number X" (looked up in iCount with
+> `doc/info`, then recorded from the stored request). The SQL above is still the
+> way for tickets, collects and credits, and for counter-sale attempts from
+> before that migration, which have no stored request.
 
 ### Phase 4c — Supplier expenses ✅ *(built)*
 The "money out" counterpart to 4a. Unlike an invoice (a legal document the garage *issues*), a supplier expense is a document the supplier issued and the garage merely *records* — so these are the garage's own bookkeeping entries: full CRUD, no provider-owned number, no immutability.

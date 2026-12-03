@@ -8,7 +8,7 @@
 
 import type {
   InvoiceItem, InvoiceProvider, IssueInput, CollectInput, CancelInput, ExportBookkeepingInput, IssuedDoc,
-  PaymentPart, ProviderCredentials, RecordExpenseInput, RecordedExpense,
+  LookupInput, PaymentPart, ProviderCredentials, RecordExpenseInput, RecordedExpense,
 } from './provider.ts';
 import { NotIssued } from './provider.ts';
 
@@ -19,8 +19,23 @@ const BASE = Deno.env.get('ICOUNT_BASE_URL') ?? 'https://api.icount.co.il/api/v3
 
 /* Long enough for iCount on a bad day, short enough that the function answers
    well inside its own wall-clock limit — killed by the platform mid-call, it
-   could not record that the outcome is unknown. */
-const TIMEOUT_MS = 30_000;
+   could not record that the outcome is unknown.
+
+   It was 30s until 2026-12-02. iCount took 18-27s on ordinary issues that
+   morning, and on 2026-11-30 two counter sales ran into the 30s and were left
+   'unknown' — locked until someone checked iCount by hand. A timeout that
+   iCount reaches on a slow day turns a slow document into a stuck one, so it
+   is now well past the slowest seen.
+
+   The budget, against Supabase's 150s request limit: one create (90s) plus
+   doc/info (INFO_TIMEOUT_MS) leaves room for the database work around them. A
+   refusal is answered at once, so issueWith's fallback forms add little. */
+const TIMEOUT_MS = 90_000;
+
+/* doc/info only looks a document up, after it exists: a slow answer costs the
+   allocation number on the row (it is caught, and null), never the document.
+   So it gets less of the budget than a create. */
+const INFO_TIMEOUT_MS = 15_000;
 
 interface IcountCreds { cid: string; token: string }
 
@@ -35,11 +50,11 @@ function readCreds(c: ProviderCredentials): IcountCreds {
    took 18-27s on production (2026-12-02) with no retries, and this tells which
    call it is spent in. Only the path, the time and the outcome — never the
    body, which carries customers and the token's account. */
-async function call(c: IcountCreds, path: string, body: Record<string, unknown>) {
+async function call(c: IcountCreds, path: string, body: Record<string, unknown>, timeoutMs = TIMEOUT_MS) {
   const started = performance.now();
   let outcome = 'error';
   try {
-    const data = await send(c, path, body);
+    const data = await send(c, path, body, timeoutMs);
     outcome = 'ok';
     return data;
   } catch (e) {
@@ -50,7 +65,7 @@ async function call(c: IcountCreds, path: string, body: Record<string, unknown>)
   }
 }
 
-async function send(c: IcountCreds, path: string, body: Record<string, unknown>) {
+async function send(c: IcountCreds, path: string, body: Record<string, unknown>, timeoutMs: number) {
   /* A timeout, a dropped connection or a reply that is not JSON throw as plain
      errors: the request may have been acted on. Only iCount's own "status:
      false" is a definite no, and only that throws NotIssued. */
@@ -58,7 +73,7 @@ async function send(c: IcountCreds, path: string, body: Record<string, unknown>)
     method: 'POST',
     headers: { 'Authorization': `Bearer ${c.token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ cid: c.cid, ...body }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json();
   if (data && typeof data === 'object' && 'status' in data && !data.status) {
@@ -220,7 +235,7 @@ const joinNotes = (...notes: Array<string | undefined>) => notes.filter(Boolean)
 
 /** doc/create returns only docnum + doc_url; doc/info has doc_id + allocation. */
 async function docInfo(c: IcountCreds, doctype: string, docnum: string) {
-  const data = await call(c, 'doc/info', { doctype, docnum });
+  const data = await call(c, 'doc/info', { doctype, docnum }, INFO_TIMEOUT_MS);
   const d = data.doc_info ?? {};
   return {
     docId: d.doc_id ? String(d.doc_id) : null,
@@ -354,6 +369,29 @@ export const icountAdapter: InvoiceProvider = {
     const docnum = String(data.docnum);
     const info = await docInfo(c, DOCTYPE.credit_note, docnum).catch(() => null);
     return { docnum, docId: info?.docId ?? null, pdfUrl: data.doc_url ?? null, allocationNumber: info?.allocationNumber ?? null, issueDate: info?.issueDate ?? null };
+  },
+
+  /* A document iCount already has. doc/info answers status:false for a number
+     it does not know, which `call` throws as NotIssued — "no such document".
+     doc_url is taken when doc/info carries it; that field has not been seen
+     on a live account (only doc/create's is verified), so a document recorded
+     this way may have no PDF link until someone adds it. */
+  async lookup(input: LookupInput): Promise<IssuedDoc> {
+    const c = readCreds(input.credentials);
+    const data = await call(c, 'doc/info', { doctype: DOCTYPE[input.docType], docnum: input.docnum });
+    const d = data.doc_info ?? {};
+    /* An empty answer is not evidence that the document exists: recording a
+       document on it could store one iCount never issued. */
+    if (!d.doc_id && !d.invoice_reference_number && !d.issue_date && !d.dateissued) {
+      throw new NotIssued(`iCount has no ${input.docType} numbered ${input.docnum}`);
+    }
+    return {
+      docnum: String(input.docnum),
+      docId: d.doc_id ? String(d.doc_id) : null,
+      pdfUrl: d.doc_url ? String(d.doc_url) : null,
+      allocationNumber: d.invoice_reference_number ? String(d.invoice_reference_number) : null,
+      issueDate: d.issue_date || d.dateissued || null,
+    };
   },
 
   // ---- expenses ----
