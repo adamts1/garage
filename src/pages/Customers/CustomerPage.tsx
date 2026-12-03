@@ -180,6 +180,9 @@ export default function CustomerPage({ tickets, onOpenTicket }: CustomerPageProp
         </div>
         <dl className={styles.facts}>
           <div><dt>{t('customers.fields.phone')}</dt><dd dir="ltr">{customer.phone || t('common.none')}</dd></div>
+          {customer.phone2 && (
+            <div><dt>{t('customers.fields.phone2')}</dt><dd dir="ltr">{customer.phone2}</dd></div>
+          )}
           <div><dt>{t('customers.fields.id_number')}</dt><dd dir="ltr">{customer.id_number || t('common.none')}</dd></div>
           <div><dt>{t('customers.fields.email')}</dt><dd dir="ltr">{customer.email || t('common.none')}</dd></div>
           <div><dt>{t('customers.fields.city')}</dt><dd>{customer.city || t('common.none')}</dd></div>

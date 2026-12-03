@@ -379,6 +379,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
           const fix: Partial<Omit<Customer, 'id'>> = {};
           if (next.customer.trim() !== ticket.customer.trim()) fix.name = next.customer.trim();
           if ((next.phone ?? '') !== (ticket.phone ?? '')) fix.phone = next.phone?.trim() || null;
+          if ((next.phone2 ?? '') !== (ticket.phone2 ?? '')) fix.phone2 = next.phone2?.trim() || null;
           if ((next.email ?? '') !== (ticket.email ?? '')) fix.email = next.email?.trim() || null;
           /* The ticket holds one address line, the record a street and a city.
              The line as typed goes to the street, and the city is cleared so
@@ -467,6 +468,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
         customerId: target.id,
         customer: target.name,
         phone: target.phone ?? '',
+        phone2: target.phone2 ?? '',
         email: target.email ?? '',
         address: addressLabel({ address: target.address ?? '', city: target.city ?? '' }),
       });
