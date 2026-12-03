@@ -215,6 +215,7 @@ export default function CustomersPage({ tickets }: { tickets: Ticket[] }) {
         >
           <TextField label="customers.fields.name" required autoFocus {...draftField('name')} />
           <TextField label="customers.fields.phone" type="tel" {...draftField('phone')} />
+          <TextField label="customers.fields.phone2" type="tel" {...draftField('phone2')} />
           <TextField label="customers.fields.email" type="email" {...draftField('email')} />
           <TextField label="customers.fields.id_number" inputMode="numeric" {...draftField('id_number')} />
           <TextField label="customers.fields.city" {...draftField('city')} />

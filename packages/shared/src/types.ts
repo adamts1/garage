@@ -49,6 +49,8 @@ export interface Ticket {
 
   /* captured on creation, shown on the ticket page */
   phone?: string;
+  /** The customer's second phone, copied from the record (20261203090000). */
+  phone2?: string;
   email?: string;
   address?: string;
 

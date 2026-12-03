@@ -60,13 +60,16 @@ const VEHICLE_FIELDS: {
 /** The customer's details as this ticket holds them. The ת״ז is not among
  *  them: it lives on the customer record and has its own field below. */
 const CUSTOMER_FIELDS: {
-  field: 'customer' | 'phone' | 'email' | 'address';
+  field: 'customer' | 'phone' | 'phone2' | 'email' | 'address';
   label: string;
   ltr?: boolean;
   type?: string;
+  /** Not on any document, so a bill does not freeze it. */
+  notBilled?: boolean;
 }[] = [
   { field: 'customer', label: 'ticket.fields.name' },
   { field: 'phone', label: 'ticket.fields.phone', ltr: true, type: 'tel' },
+  { field: 'phone2', label: 'ticket.fields.phone2', ltr: true, type: 'tel', notBilled: true },
   { field: 'email', label: 'ticket.fields.email', ltr: true, type: 'email' },
   { field: 'address', label: 'ticket.fields.address' },
 ];
@@ -268,7 +271,7 @@ export default function TicketPage({
                   reaches the customer record too — see save(). Every ticket of
                   theirs, cancelled ones included, is on the customer page. */}
               <dl className="kv">
-                {CUSTOMER_FIELDS.map(({ field, label, ltr, type }) => (
+                {CUSTOMER_FIELDS.map(({ field, label, ltr, type, notBilled }) => (
                   <Fragment key={field}>
                     <dt>{t(label)}</dt>
                     <dd>
@@ -279,8 +282,8 @@ export default function TicketPage({
                         aria-label={t(label)}
                         placeholder="-"
                         value={draft[field] ?? ''}
-                        disabled={billLocked}
-                        title={billLocked ? t('ticket.customerLocked') : undefined}
+                        disabled={notBilled ? cancelled : billLocked}
+                        title={billLocked && !notBilled ? t('ticket.customerLocked') : undefined}
                         onChange={(e) => page.patch({ [field]: e.target.value })}
                       />
                     </dd>
