@@ -99,6 +99,66 @@ const joinNote = (...parts: Array<string | undefined>) => parts.filter(Boolean).
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** A counter sale as it was asked for: kept on its billing attempt, so a sale
+ *  that did not become a document can be issued again — or recorded, when the
+ *  provider turns out to have it — without anyone typing it twice. Read back
+ *  by packages/shared/src/invoices.ts. */
+interface StandaloneRequest {
+  doc_type: BillDocType;
+  customer_name: string;
+  customer_id_number: string | null;
+  customer_address: string | null;
+  customer_phone: string | null;
+  vehicle_plate: string | null;
+  vehicle_car: string | null;
+  /** Null on a tax invoice: it records no payment. */
+  pay_method: string | null;
+  pay_reference: string | null;
+  /** Pre-VAT, as every price here. */
+  lines: Array<{ desc: string; qty: number; unit_price: number }>;
+}
+
+/** A counter sale's figures: the lines as typed, VAT on their sum. */
+function standaloneTotals(items: Array<{ unitprice: number; quantity: number }>, vatRate: number) {
+  const subtotal = round2(items.reduce((s, i) => s + i.unitprice * i.quantity, 0));
+  const vat = round2(subtotal * vatRate);
+  return { subtotal, vat, total: round2(subtotal + vat) };
+}
+
+/** The invoices row of a counter sale's document — the same whether it was
+ *  just issued or found at the provider after its answer was lost. */
+function standaloneRow(garageId: string, provider: string, key: string, r: StandaloneRequest, doc: IssuedDoc, vatRate: number) {
+  const { subtotal, vat, total } = standaloneTotals(r.lines.map((l) => ({ unitprice: l.unit_price, quantity: l.qty })), vatRate);
+  return {
+    garage_id: garageId,
+    ticket_id: null,
+    ticket_key: null,
+    doc_type: r.doc_type,
+    provider,
+    provider_docnum: doc.docnum,
+    allocation_number: doc.allocationNumber,
+    provider_doc_id: doc.docId,
+    pdf_url: doc.pdfUrl,
+    issued_at: doc.issueDate ? new Date(doc.issueDate).toISOString() : new Date().toISOString(),
+    customer_name: r.customer_name,
+    customer_id_number: r.customer_id_number,
+    customer_address: r.customer_address,
+    customer_phone: r.customer_phone,
+    lines: r.lines.map((l) => ({ ...l, line_total: round2(l.unit_price * l.qty) })),
+    /* The car, when one was given: the same snapshot a ticket's invoice
+       freezes, minus what a counter sale does not know (km, dates). */
+    vehicle: vehicleOf({ plate: r.vehicle_plate, car: r.vehicle_car }),
+    subtotal,
+    vat_rate: vatRate,
+    vat,
+    total,
+    pay_method: r.pay_method,
+    pay_reference: r.pay_reference,
+    status: 'issued',
+    idempotency_key: key,
+  };
+}
+
 /* Mirrors PAY_METHODS in packages/shared/src/payment.ts. Deno does not import
    the package, so the list is repeated; a code outside it is refused rather
    than stored, because the column it lands in is read back as a code. */
@@ -315,10 +375,13 @@ Deno.serve(async (req) => {
 
     /** Take the target, or say why it cannot be taken. Returns a Response to
      *  send back when the target is busy or needs a person to look at it. */
-    async function reserve(garageId: string, act: string, targetId: string, amount: number | null): Promise<Response | null> {
+    async function reserve(garageId: string, act: string, targetId: string, amount: number | null, request?: unknown): Promise<Response | null> {
       const { data: me } = await userClient.auth.getUser();
       const { data, error } = await admin.from('billing_attempts')
-        .insert({ garage_id: garageId, action: act, target_id: targetId, amount, created_by: me?.user?.id ?? null })
+        .insert({
+          garage_id: garageId, action: act, target_id: targetId, amount, created_by: me?.user?.id ?? null,
+          ...(request === undefined ? {} : { request }),
+        })
         .select('id').single();
       if (!error) { held.id = data.id; return null; }
       if (error.code !== '23505') throw new Error(`could not reserve the billing attempt: ${error.message}`);
@@ -648,9 +711,30 @@ Deno.serve(async (req) => {
         return json({ error: `a counter sale is an invoice-receipt or a tax invoice, not ${docType}` }, 400);
       }
 
+      /* The sale as it was asked for, kept on the attempt (20261202090000): a
+         sale that does not become a document is listed, and issued again from
+         this, under the same key, rather than lost with the dialog. Every
+         field is the checked one, not the raw body. */
+      const request: StandaloneRequest = {
+        doc_type: docType,
+        customer_name: customerName,
+        customer_id_number: (body.customer_id_number as string) || null,
+        customer_address: (body.customer_address as string) || null,
+        customer_phone: (body.customer_phone as string) || null,
+        /* The plate is optional here so a client from before 2026-11-11 still
+           issues; the dialog is what requires it. The car's name came on
+           2026-11-15 and is optional everywhere. */
+        vehicle_plate: (body.vehicle_plate as string) || null,
+        vehicle_car: (body.vehicle_car as string) || null,
+        pay_method: docType === 'invoice_receipt' ? (body.pay_method as string | null) ?? null : null,
+        pay_reference: (body.pay_reference as string) || null,
+        lines: items.map((i) => ({ desc: i.description, qty: i.quantity, unit_price: i.unitprice })),
+      };
+      const { total } = standaloneTotals(items, vatRate);
+
       /* The key is the target: two presses of one dialog arrive with the same
          one, and only the first gets past this. */
-      const busy = await reserve(garageId, 'issue_standalone', key, null);
+      const busy = await reserve(garageId, 'issue_standalone', key, total, request);
       if (busy) return busy;
       const { data: landed } = await admin
         .from('invoices').select('*')
@@ -661,63 +745,111 @@ Deno.serve(async (req) => {
         return json({ invoice: landed, reused: true });
       }
 
-      const subtotal = round2(items.reduce((s, i) => s + i.unitprice * i.quantity, 0));
-      const vat = round2(subtotal * vatRate);
-      const total = round2(subtotal + vat);
-
-      const payMethod = docType === 'invoice_receipt' ? (body.pay_method as string | null) ?? null : null;
-      /* The car, when one was given: the same snapshot a ticket's invoice
-         freezes, minus what a counter sale does not know (km, dates). The
-         plate is optional here so a client from before 2026-11-11 still
-         issues; the dialog is what requires it. The car's name came on
-         2026-11-15 and is optional everywhere. */
-      const vehicle = vehicleOf({ plate: body.vehicle_plate, car: body.vehicle_car });
+      const vehicle = vehicleOf({ plate: request.vehicle_plate, car: request.vehicle_car });
 
       const doc = await provide(() => adapter.issue({
         credentials,
         docType,
         customer: {
           name: customerName,
-          idNo: (body.customer_id_number as string) || undefined,
-          address: (body.customer_address as string) || undefined,
+          idNo: request.customer_id_number || undefined,
+          address: request.customer_address || undefined,
         },
         items,
-        payMethod,
+        payMethod: request.pay_method,
         total,
         note: vehicleNote(vehicle),
       }));
       if (doc instanceof Response) return doc;
 
-      const row = {
-        garage_id: garageId,
-        ticket_id: null,
-        ticket_key: null,
-        doc_type: docType,
-        provider,
-        provider_docnum: doc.docnum,
-        allocation_number: doc.allocationNumber,
-        provider_doc_id: doc.docId,
-        pdf_url: doc.pdfUrl,
-        issued_at: doc.issueDate ? new Date(doc.issueDate).toISOString() : new Date().toISOString(),
-        customer_name: customerName,
-        customer_id_number: (body.customer_id_number as string) || null,
-        customer_address: (body.customer_address as string) || null,
-        customer_phone: (body.customer_phone as string) || null,
-        lines: items.map((i) => ({ desc: i.description, qty: i.quantity, unit_price: i.unitprice, line_total: round2(i.unitprice * i.quantity) })),
-        vehicle,
-        subtotal,
-        vat_rate: vatRate,
-        vat,
-        total,
-        pay_method: payMethod,
-        pay_reference: (body.pay_reference as string) || null,
-        status: 'issued',
-        idempotency_key: key,
-      };
-      const { data: inserted, error: iErr } = await admin.from('invoices').insert(row).select().single();
+      const { data: inserted, error: iErr } = await admin.from('invoices')
+        .insert(standaloneRow(garageId, provider, key, request, doc, vatRate)).select().single();
       await stored(inserted?.id ?? null, iErr?.message);
       if (iErr) return json({ error: `invoice issued at provider (docnum ${doc.docnum}) but not stored: ${iErr.message}` }, 500);
       return json({ invoice: inserted });
+    }
+
+    /* ================= A COUNTER SALE THAT WAS NOT ISSUED =================
+
+       Settled by an admin from the documents page (20261202090000). Only for
+       counter sales: a ticket's bill has its ticket to be billed again from,
+       and its 'unknown' attempts still go by docs/PRODUCTION.md.
+
+         not_created  'unknown' → 'failed'. The admin looked in the provider
+                      and found nothing; the sale may be issued again, with
+                      its own key, from the list.
+         created      'unknown' or 'orphaned' → 'done'. The provider has the
+                      document: it is looked up there by its number (never
+                      taken on the admin's word alone) and recorded from the
+                      stored request. 'orphaned' already knows its number.
+         dismiss      a 'failed' sale that will not be issued: off the list.
+
+       An 'unknown' one cannot be dismissed. Taking it off the list without
+       saying whether the document exists is the one answer that loses it. */
+    if (action === 'resolve_attempt') {
+      const { data: isAdmin, error: roleErr } = await userClient.rpc('is_garage_admin');
+      if (roleErr) return json({ error: roleErr.message }, 400);
+      if (!isAdmin) return json({ error: 'only a garage admin may settle a sale that was not issued' }, 403);
+
+      const attemptId = String(body.attempt_id ?? '');
+      const outcome = String(body.outcome ?? '');
+      if (!attemptId) return json({ error: 'attempt_id required' }, 400);
+
+      // Caller's JWT -> RLS: their garage's attempt, or nothing.
+      const { data: att, error: aErr } = await userClient.from('billing_attempts').select('*').eq('id', attemptId).maybeSingle();
+      if (aErr) return json({ error: aErr.message }, 400);
+      if (!att) return json({ error: 'attempt not found in your garage' }, 404);
+      if (att.action !== 'issue_standalone') return json({ error: 'only a counter sale is settled here' }, 400);
+
+      /* Only the sale's latest attempt speaks for it: an earlier one was
+         already answered by the attempt that came after it. */
+      const { data: latest } = await admin.from('billing_attempts').select('id')
+        .eq('target_id', att.target_id).order('created_at', { ascending: false }).limit(1).single();
+      if (latest?.id !== att.id) return json({ error: 'this sale was tried again since; settle the latest attempt' }, 409);
+
+      const { data: me } = await userClient.auth.getUser();
+      const by = { resolved_by: me?.user?.id ?? null, resolved_at: new Date().toISOString() };
+
+      if (outcome === 'dismiss') {
+        if (att.state !== 'failed') return json({ error: 'only a sale that certainly was not issued can be removed from the list' }, 409);
+        await settle(att.id, { dismissed_at: new Date().toISOString(), ...by });
+        return json({ ok: true });
+      }
+
+      if (outcome === 'not_created') {
+        if (att.state !== 'unknown') return json({ error: `this attempt is ${att.state}, not waiting for a check` }, 409);
+        await settle(att.id, { state: 'failed', error: `${att.error ?? ''} / checked in the provider: not created`.trim(), ...by });
+        return json({ ok: true });
+      }
+
+      if (outcome === 'created') {
+        if (att.state !== 'unknown' && att.state !== 'orphaned') {
+          return json({ error: `this attempt is ${att.state}; only an unanswered one can be recorded as created` }, 409);
+        }
+        const request = att.request as StandaloneRequest | null;
+        if (!request) return json({ error: 'this sale was attempted before its details were kept; record it by hand (docs/PRODUCTION.md)' }, 409);
+        const docnum = String(att.provider_docnum ?? body.docnum ?? '').trim();
+        if (!/^\d{1,12}$/.test(docnum)) return json({ error: 'the document number from the provider is required' }, 400);
+
+        const { provider, adapter, credentials, vatRate } = await billing(att.garage_id);
+        let doc: IssuedDoc;
+        try {
+          doc = await adapter.lookup({ credentials, docType: request.doc_type, docnum });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          return json({ error: e instanceof NotIssued ? `not found in the provider: ${message}` : `could not ask the provider: ${message}` }, e instanceof NotIssued ? 404 : 502);
+        }
+
+        const { data: inserted, error: iErr } = await admin.from('invoices')
+          .insert(standaloneRow(att.garage_id, provider, att.target_id, request, doc, vatRate)).select().single();
+        /* The unique indexes are the guard against recording one document
+           twice: its number per garage, the sale's key. */
+        if (iErr) return json({ error: `not recorded: ${iErr.message}` }, 409);
+        await settle(att.id, { state: 'done', invoice_id: inserted.id, provider_docnum: docnum, ...by });
+        return json({ invoice: inserted });
+      }
+
+      return json({ error: `unknown outcome: ${outcome}` }, 400);
     }
 
     /* =========================== COLLECT ===========================

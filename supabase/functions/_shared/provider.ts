@@ -111,6 +111,12 @@ export interface CancelInput {
   note?: string;
 }
 
+export interface LookupInput {
+  credentials: ProviderCredentials;
+  docType: BillDocType;
+  docnum: string;
+}
+
 /** The normalized result of issuing or cancelling — the legal identity of the
  *  document, whatever the provider. */
 export interface IssuedDoc {
@@ -178,6 +184,11 @@ export interface InvoiceProvider {
    *  billing for anything, so it carries an amount and no lines. */
   collect(input: CollectInput): Promise<IssuedDoc>;
   cancel(input: CancelInput): Promise<IssuedDoc>;
+  /** A document the provider already has, by its number — for recording one
+   *  that was created while the answer was lost (an 'unknown' attempt that
+   *  turned out to exist). Throws NotIssued when the provider has no such
+   *  document. */
+  lookup(input: LookupInput): Promise<IssuedDoc>;
   recordExpense(input: RecordExpenseInput): Promise<RecordedExpense>;
   /** Orders the export. Resolves when the provider has accepted the job, NOT
    *  when the file exists — the callback is what says that. */

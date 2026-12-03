@@ -14,14 +14,19 @@
  *     click produce one tax document instead of two legal numbers that then
  *     need crediting back.
  *
+ *   * A sale that was not issued is not lost with the dialog: issue-invoice
+ *     keeps it on its attempt, and the documents page lists it. Issuing it
+ *     again opens this dialog with `resume` — the stored sale and ITS key — so
+ *     the lock still knows it is the same sale (20261202090000).
+ *
  * Lines come from the garage's own parts catalogue where possible: a counter
  * sale is usually a part off the shelf, and picking it brings its real price
  * rather than one typed from memory. A free line is there for everything else.
  */
 
 import {
-  addressLabel, issueStandaloneInvoice, money, PAY_METHODS, VAT,
-  type Invoice, type PartDef, type StandaloneLine,
+  addressLabel, errorMessage, issueStandaloneInvoice, money, PAY_METHODS, VAT,
+  type Invoice, type PartDef, type StandaloneInvoiceInput, type StandaloneLine,
 } from '@garage/shared';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +38,7 @@ import type { ModalComponentProps } from '../../components/Modal/types';
 import { IconBox, IconDoc, IconInfo, IconSearch, IconTrash } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, warnIfBlocked } from '../../lib/print';
-import { showError, useAppDispatch } from '../../store';
+import { showError, showErrorKey, useAppDispatch } from '../../store';
 import { settleModal } from '../../store/useModalResult';
 import { usePickPart } from '../works/usePickers';
 import styles from './CounterSaleModal.module.css';
@@ -85,26 +90,35 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   const { t } = useTranslation();
   const pickPart = usePickPart();
   const resultId = String(props.resultId ?? '');
+  /* A stored sale being issued again (see the note at the top), as JSON —
+     modal props are flat. Read once: the form is the user's from then on. */
+  const [resume] = useState<StandaloneInvoiceInput | null>(() => {
+    try { return typeof props.resume === 'string' ? JSON.parse(props.resume) : null; } catch { return null; }
+  });
 
-  /* Minted once, on mount. See the note at the top — this is the whole guard
-     against a double-click buying a second legal number. */
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [seq, setSeq] = useState(1);
+  /* Minted once, on mount — or the stored sale's own. See the note at the
+     top: this is the whole guard against a second legal number. */
+  const [idempotencyKey] = useState(() => resume?.idempotencyKey ?? crypto.randomUUID());
+  const [seq, setSeq] = useState(() => (resume?.lines.length ?? 0) + 1);
 
-  const [customerName, setCustomerName] = useState('');
-  const [customerIdNumber, setCustomerIdNumber] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
-  const [plate, setPlate] = useState('');
-  const [car, setCar] = useState('');
+  const [customerName, setCustomerName] = useState(resume?.customerName ?? '');
+  const [customerIdNumber, setCustomerIdNumber] = useState(resume?.customerIdNumber ?? '');
+  const [customerPhone, setCustomerPhone] = useState(resume?.customerPhone ?? '');
+  const [customerAddress, setCustomerAddress] = useState(resume?.customerAddress ?? '');
+  const [plate, setPlate] = useState(resume?.vehiclePlate ?? '');
+  const [car, setCar] = useState(resume?.vehicleCar ?? '');
   /* כולל מע״מ (2026-11-15): the prices typed are what the customer pays,
      VAT included. The lines keep the figures as typed; the document's total
      is converted once and spread back over the lines (inclVat.ts), so it
      comes to the typed total, or an agora below it — never more. */
   const [inclVat, setInclVat] = useState(false);
-  const [docType, setDocType] = useState<CounterSale['docType']>('invoice_receipt');
-  const [payMethod, setPayMethod] = useState<string>('cash');
-  const [rows, setRows] = useState<Row[]>([blank('r0')]);
+  const [docType, setDocType] = useState<CounterSale['docType']>(resume?.docType ?? 'invoice_receipt');
+  const [payMethod, setPayMethod] = useState<string>(resume?.payMethod ?? 'cash');
+  /* A stored sale's lines are pre-VAT, as they were sent: כולל מע״מ starts
+     off for them, which is what reproduces the same document. */
+  const [rows, setRows] = useState<Row[]>(() => (resume?.lines.length
+    ? resume.lines.map((l, i) => ({ uid: `r${i}`, sku: null, desc: l.desc, qty: String(l.qty), unit_price: l.unit_price }))
+    : [blank('r0')]));
 
   /* The field being typed in, whose suggestions are showing. Set by typing,
      not by focus, so tabbing through a filled form opens nothing. */
@@ -259,6 +273,15 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
       });
       answer(inv);
     } catch (e) {
+      /* No answer from the provider: this sale may exist there now. It is on
+         the documents page's list of sales not issued, to be checked and
+         settled — the dialog closes rather than offer a button that is
+         refused until then. Any other failure leaves the form to retry. */
+      if (errorMessage(e).includes('billing_needs_check')) {
+        dispatch(showErrorKey('counterSale.needsCheck'));
+        answer(null);
+        return;
+      }
       dispatch(showError(e));
       setIssuing(false);
     }
