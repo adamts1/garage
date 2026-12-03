@@ -2,11 +2,13 @@ import { money } from '@garage/shared';
 import type { Invoice, Ticket } from '@garage/shared';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
+import Modal from '../../components/Modal/Modal';
 import { Pill } from '../../components/Pill';
 import { Table, type Column } from '../../components/Table';
 import { IconCard, IconCustomers, IconDoc, IconPrint, IconWrench } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, warnIfBlocked } from '../../lib/print';
+import { useAppSelector } from '../../store';
 import styles from './InvoicesPage.module.css';
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('he-IL') : '-');
@@ -31,12 +33,16 @@ export interface InvoiceDetailProps {
   canCredit: boolean;
   onCredit: () => void;
   busy: boolean;
+  onClose: () => void;
 }
 
 export default function InvoiceDetail({
-  invoice, docLabel, statusTone, statusLabel, onOpenTicket, ticket, creditable, canCredit, onCredit, busy,
+  invoice, docLabel, statusTone, statusLabel, onOpenTicket, ticket, creditable, canCredit, onCredit, busy, onClose,
 }: InvoiceDetailProps) {
   const { t } = useTranslation();
+  /* The credit dialog opens over this drawer; while it is up, Escape and focus
+     are its. Same rule as the expense drawer's pickers. */
+  const covered = useAppSelector((s) => s.modal.stack.length > 0);
 
   const lineColumns: Column<Line>[] = [
     /* A part sits under the work it was used in: the work on a grey band, its
@@ -48,16 +54,53 @@ export default function InvoiceDetail({
     { key: 'total', header: 'invoices.lines.total', width: 120, render: (l) => <strong>{money(l.line_total)}</strong> },
   ];
 
+  const actions = (
+    <div className={styles.actions}>
+      {invoice.ticketKey && (
+        <Button variant="primary" onClick={() => onOpenTicket(invoice.ticketKey!)}>
+          <IconWrench /> {t('invoices.openTicket', { number: invoice.ticketKey.split('-')[1] })}
+        </Button>
+      )}
+
+      {/* The stored row, laid out as a document. Printing the page itself gave
+          you the sidebar, the KPI cards and the filter bar around a table —
+          and nothing at all when no provider PDF existed. */}
+      <Button onClick={() => warnIfBlocked(printInvoice(invoice, { ticket }))}>
+        <IconPrint /> {t('invoices.printCopy')}
+      </Button>
+
+      {/* Give the customer money back — some of it or the rest of it. The
+          dialog says which of the two the amount amounts to. */}
+      {canCredit && creditable > 0 && (
+        <Button onClick={onCredit} disabled={busy}>
+          <IconDoc /> {t('invoices.creditCustomer')}
+        </Button>
+      )}
+
+      {invoice.pdfUrl && (
+        <a className={styles.pdfLink} href={invoice.pdfUrl} target="_blank" rel="noreferrer">
+          <IconDoc /> {t('invoices.officialPdf')}
+        </a>
+      )}
+    </div>
+  );
+
   return (
-    <section className={styles.detail}>
+    /* A side drawer, as an expense opens (2026-12-03): the document used to
+       unfold under the table, out of sight below a long list. */
+    <Modal
+      title="invoices.detail.title"
+      titleValues={{ docType: docLabel(invoice.docType), docnum: invoice.docnum }}
+      variant="drawer"
+      isTop={!covered}
+      onClose={onClose}
+      actions={actions}
+    >
       <div className={styles.detailHead}>
-        <h3 className={styles.detailTitle}>
-          <IconDoc /> {docLabel(invoice.docType)} {invoice.docnum}
-        </h3>
         <Pill tone={statusTone(invoice.status)}>{statusLabel(invoice.status)}</Pill>
       </div>
 
-      <div className={styles.detailGrid}>
+      <div className={`${styles.detailGrid} ${styles.drawerGrid}`}>
         <dl className={styles.kv}>
           <dt><IconCustomers /> {t('invoices.detail.customer')}</dt>
           <dd><b>{invoice.customerName ?? '-'}</b></dd>
@@ -146,35 +189,6 @@ export default function InvoiceDetail({
           className={styles.lines}
         />
       )}
-
-      <div className={styles.actions}>
-        {invoice.ticketKey && (
-          <Button variant="primary" onClick={() => onOpenTicket(invoice.ticketKey!)}>
-            <IconWrench /> {t('invoices.openTicket', { number: invoice.ticketKey.split('-')[1] })}
-          </Button>
-        )}
-
-        {/* The stored row, laid out as a document. Printing the page itself gave
-            you the sidebar, the KPI cards and the filter bar around a table —
-            and nothing at all when no provider PDF existed. */}
-        <Button onClick={() => warnIfBlocked(printInvoice(invoice, { ticket }))}>
-          <IconPrint /> {t('invoices.printCopy')}
-        </Button>
-
-        {/* Give the customer money back — some of it or the rest of it. The
-            dialog says which of the two the amount amounts to. */}
-        {canCredit && creditable > 0 && (
-          <Button onClick={onCredit} disabled={busy}>
-            <IconDoc /> {t('invoices.creditCustomer')}
-          </Button>
-        )}
-
-        {invoice.pdfUrl && (
-          <a className={styles.pdfLink} href={invoice.pdfUrl} target="_blank" rel="noreferrer">
-            <IconDoc /> {t('invoices.officialPdf')}
-          </a>
-        )}
-      </div>
-    </section>
+    </Modal>
   );
 }
