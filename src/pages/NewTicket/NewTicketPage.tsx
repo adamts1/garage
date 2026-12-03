@@ -46,7 +46,7 @@ export default function NewTicketPage({
   const form = useNewTicket({ tickets, setTickets, onDone, onOpenTicket, onDirtyChange });
   const [tab, setTab] = useState<1 | 2>(1);
 
-  const field = (key: 'customerName' | 'customerPhone' | 'idNumber' | 'address' | 'email'
+  const field = (key: 'customerName' | 'customerPhone' | 'customerPhone2' | 'idNumber' | 'address' | 'email'
     | 'city' | 'zip' | 'licensePlate' | 'manufacturer' | 'model' | 'vehicleCode' | 'details') => ({
     value: form.form[key],
     onChange: (e: { target: { value: string } }) => form.set(key, e.target.value),
@@ -236,7 +236,10 @@ export default function NewTicketPage({
               <Button onClick={form.adoptConflict}>{t('newTicket.useThatCustomer')}</Button>
             </div>
           )}
-          <TextField dense label="customers.fields.address" {...field('address')} />
+          <div className={styles.row2}>
+            <TextField dense label="customers.fields.address" {...field('address')} />
+            <TextField dense label="customers.fields.phone2" type="tel" {...field('customerPhone2')} />
+          </div>
           <div className={styles.row3}>
             <TextField dense label="customers.fields.email" type="email" {...field('email')} />
             <TextField dense label="customers.fields.city" {...field('city')} />

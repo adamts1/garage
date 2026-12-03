@@ -164,6 +164,14 @@ export function CustomerSection({
             />
           </Field>
         </View>
+        <Field label={t('create.fields.phone2')}>
+          <TextInput
+            style={s.input}
+            keyboardType="phone-pad"
+            value={form.customerPhone2}
+            onChangeText={(v) => onSet('customerPhone2', v)}
+          />
+        </Field>
         <View style={s.row}>
           <Field label={t('create.fields.idNumber')} flex>
             <TextInput

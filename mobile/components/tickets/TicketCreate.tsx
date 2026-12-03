@@ -106,6 +106,7 @@ export default function TicketCreate({
       customerId: c.id,
       customerName: c.name,
       customerPhone: c.phone ?? '',
+      customerPhone2: c.phone2 ?? '',
       idNumber: c.id_number ?? '',
       email: c.email ?? '',
       address: c.address ?? '',
