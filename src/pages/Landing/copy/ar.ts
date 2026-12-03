@@ -104,6 +104,7 @@ const ar: LandingCopy = {
   },
   footer: {
     privacy: 'سياسة الخصوصية',
+    terms: 'شروط الاستخدام',
     rights: 'جميع الحقوق محفوظة.',
     apps: 'متوفر أيضًا كتطبيق',
   },
