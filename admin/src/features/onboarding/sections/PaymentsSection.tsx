@@ -1,16 +1,49 @@
+/**
+ * This section of the onboarding form sets the card payments of the new garage.
+ * The selected mode controls which fields the person sees.
+ */
+
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PELECARD_TEST_TERMINAL } from '../../../../../packages/ops/src/onboarding/rules';
 import { CheckboxField, Note, Section, SelectField, TextField } from '../../../components';
-import type { PaymentsMode } from '../formState';
+import { PaymentsMode } from '../formState';
 import styles from '../OnboardingPage.module.css';
 import type { OnboardingApi } from '../useOnboarding';
 
-const MODES: PaymentsMode[] = ['none', 'installments', 'pelecard'];
+const PAYMENTS_MODES: PaymentsMode[] = Object.values(PaymentsMode);
 
-export function PaymentsSection({ api }: { api: OnboardingApi }) {
+interface PaymentsSectionProps {
+  api: OnboardingApi;
+}
+
+export function PaymentsSection({ api }: PaymentsSectionProps): ReactElement {
   const { t } = useTranslation();
   const { form, update, errorFor } = api;
-  const isTest = form.terminal.trim() === PELECARD_TEST_TERMINAL;
+
+  const isPelecardMode: boolean = form.paymentsMode === PaymentsMode.Pelecard;
+  const hasPaymentsMode: boolean = form.paymentsMode !== PaymentsMode.None;
+  const isProduction: boolean = form.env === 'production';
+  const hasTerminal: boolean = form.terminal.trim() !== '';
+
+  /**
+   * The Pelecard test terminal approves each card and moves no money.
+   */
+  const isTestTerminal: boolean = form.terminal.trim() === PELECARD_TEST_TERMINAL;
+
+  /**
+   * On production, the test terminal marks unpaid jobs as paid.
+   * Thus the person must confirm the test terminal there.
+   */
+  const mustConfirmTestTerminal: boolean = isProduction && isTestTerminal;
+
+  /**
+   * On an environment that is not production, a real terminal moves real money.
+   * Thus the person must confirm the real terminal there.
+   */
+  const mustConfirmRealTerminal: boolean = !isProduction && hasTerminal && !isTestTerminal;
+
+  const activeError: string | undefined = errorFor('payments.active');
 
   return (
     <Section title="console.onboard.payments.title">
@@ -18,15 +51,22 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
         <SelectField
           label="console.onboard.payments.mode"
           value={form.paymentsMode}
-          onChange={(e) => update('paymentsMode', e.target.value as PaymentsMode)}
+          onChange={(event) => update('paymentsMode', event.target.value as PaymentsMode)}
           hint={`console.onboard.payments.modeHints.${form.paymentsMode}`}
         >
-          {MODES.map((m) => <option key={m} value={m}>{t(`console.onboard.payments.modes.${m}`)}</option>)}
+          {PAYMENTS_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`console.onboard.payments.modes.${mode}`)}
+            </option>
+          ))}
         </SelectField>
       </div>
 
-      {form.paymentsMode === 'pelecard' && (
+      {isPelecardMode && (
         <>
+          {/**
+            * The form does not call Pelecard, because a wrong password counts toward an account lock.
+            */}
           <Note>{t('console.onboard.payments.noCall')}</Note>
           <div className={styles.grid}>
             <TextField
@@ -35,9 +75,9 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
               dir="ltr"
               autoComplete="off"
               value={form.terminal}
-              onChange={(e) => update('terminal', e.target.value)}
+              onChange={(event) => update('terminal', event.target.value)}
               error={errorFor('payments.terminal')}
-              hint={isTest ? 'console.onboard.payments.testTerminal' : undefined}
+              hint={isTestTerminal ? 'console.onboard.payments.testTerminal' : undefined}
             />
             <TextField
               label="console.onboard.payments.user"
@@ -45,7 +85,7 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
               dir="ltr"
               autoComplete="off"
               value={form.terminalUser}
-              onChange={(e) => update('terminalUser', e.target.value)}
+              onChange={(event) => update('terminalUser', event.target.value)}
               error={errorFor('payments.user')}
             />
             <TextField
@@ -55,44 +95,44 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
               dir="ltr"
               autoComplete="off"
               value={form.terminalPassword}
-              onChange={(e) => update('terminalPassword', e.target.value)}
+              onChange={(event) => update('terminalPassword', event.target.value)}
               error={errorFor('payments.password')}
             />
             <TextField
               label="console.onboard.payments.shopNo"
               dir="ltr"
               value={form.shopNo}
-              onChange={(e) => update('shopNo', e.target.value)}
+              onChange={(event) => update('shopNo', event.target.value)}
               hint="console.onboard.payments.shopNoHint"
             />
           </div>
 
-          {form.env === 'production' && isTest && (
+          {mustConfirmTestTerminal && (
             <CheckboxField
               label="console.onboard.payments.allowTestTerminal"
               hint="console.onboard.payments.allowTestTerminalHint"
               checked={form.allowTestTerminal}
-              onChange={(e) => update('allowTestTerminal', e.target.checked)}
+              onChange={(event) => update('allowTestTerminal', event.target.checked)}
             />
           )}
-          {form.env !== 'production' && form.terminal.trim() !== '' && !isTest && (
+          {mustConfirmRealTerminal && (
             <CheckboxField
               label="console.onboard.payments.realTerminal"
               hint="console.onboard.payments.realTerminalHint"
               checked={form.realTerminal}
-              onChange={(e) => update('realTerminal', e.target.checked)}
+              onChange={(event) => update('realTerminal', event.target.checked)}
             />
           )}
           <CheckboxField
             label="console.onboard.payments.active"
             hint="console.onboard.payments.activeHint"
             checked={form.paymentsActive}
-            onChange={(e) => update('paymentsActive', e.target.checked)}
+            onChange={(event) => update('paymentsActive', event.target.checked)}
           />
         </>
       )}
 
-      {form.paymentsMode !== 'none' && (
+      {hasPaymentsMode && (
         <div className={styles.grid}>
           <TextField
             label="console.onboard.payments.maxInstallments"
@@ -101,7 +141,7 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
             max="36"
             dir="ltr"
             value={form.maxInstallments}
-            onChange={(e) => update('maxInstallments', e.target.value)}
+            onChange={(event) => update('maxInstallments', event.target.value)}
             error={errorFor('payments.maxInstallments')}
             hint="console.onboard.payments.maxInstallmentsHint"
           />
@@ -111,12 +151,13 @@ export function PaymentsSection({ api }: { api: OnboardingApi }) {
             min="0"
             dir="ltr"
             value={form.installmentsMin}
-            onChange={(e) => update('installmentsMin', e.target.value)}
+            onChange={(event) => update('installmentsMin', event.target.value)}
             error={errorFor('payments.installmentsMin')}
           />
         </div>
       )}
-      {errorFor('payments.active') && <Note tone="danger">{errorFor('payments.active')}</Note>}
+      
+      {activeError && <Note tone="danger">{activeError}</Note>}
     </Section>
   );
 }
