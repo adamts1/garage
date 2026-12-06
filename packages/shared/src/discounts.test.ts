@@ -131,7 +131,7 @@ describe('the WhatsApp message', () => {
       closed: false,
       total: 0,
     });
-    expect(msg).toContain('עבודה: ₪270.00 (הנחה 10%)');
+    expect(msg.replaceAll('\u200F', '')).toContain('עבודה - ₪270.00 (הנחה 10%)');
     expect(msg).toContain('(הנחה 15%)');
     expect(msg).toContain('₪84.99');
   });
