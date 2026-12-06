@@ -1,7 +1,7 @@
 import {
   CUSTOMER_MATCH_LIMIT, EMPTY_FIELD, EPICS, TYPES, addressLabel, carLabel, customerHoldingIdNumber,
   customersWithPhone, getCustomer, idNumberConflict, intakeFlags, isUsablePhone, matchCustomers,
-  matchVehiclesByPlate, nextTicketNumbers, openTicketsFor, ownersOfPlate, ticketsOnCarFor, ticketsWithLiveBill, phoneConflict, searchCustomers,
+  matchVehiclesByPlate, nextTicketNumbers, openTicketsFor, ownersOfPlate, ticketsOnCarFor, ticketsBilled, phoneConflict, searchCustomers,
   subtasksFromWorks, titleFromWorks, worksSummary,
   type Customer, type CustomerWithVehicles, type PhoneConflict, type Priority, type Ticket, type TicketWork,
   type PlateOwner, type Vehicle,
@@ -37,7 +37,7 @@ const askSearch = (q: string) =>
   searchCustomers({ query: q, pageSize: SEARCH_FETCH }).then((p) => p.rows);
 const askPhone = (phone: string) => customersWithPhone(phone);
 const askIdNumber = (id: string) => customerHoldingIdNumber(id).then((c) => (c ? [c] : []));
-const askBilled = (keys: string) => ticketsWithLiveBill(keys.split(','));
+const askBilled = (keys: string) => ticketsBilled(keys.split(','));
 
 export interface TicketForm {
   customerSearch: string;

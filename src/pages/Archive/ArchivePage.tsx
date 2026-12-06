@@ -1,4 +1,4 @@
-import { COLUMNS, isArchived, isCancelled, searchLegacyTickets, shekel, workerChip, type Ticket, type WorkerMap } from '@garage/shared';
+import { COLUMNS, isArchived, isCancelled, plateKey, searchLegacyTickets, shekel, workerChip, type Ticket, type WorkerMap } from '@garage/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -97,11 +97,14 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    /* A plate is matched on its letters and digits alone, as the previous-
+       system tab does: "8340664" finds "83-406-64" and the other way round. */
+    const plate = plateKey(q);
     const kept = tickets.filter((ticket) =>
       matchesStatus(ticket, status)
-      && (!q || (ticket.k + ticket.title + ticket.plate + ticket.car + ticket.customer)
-        .toLowerCase()
-        .includes(q)),
+      && (!q
+        || (ticket.k + ticket.title + ticket.plate + ticket.car + ticket.customer).toLowerCase().includes(q)
+        || (plate !== '' && plateKey(ticket.plate).includes(plate))),
     );
 
     /* Newest settled first, done here rather than through the table's own sort:

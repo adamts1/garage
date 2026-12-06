@@ -125,6 +125,11 @@ export interface Ticket {
   doc?: string;
   reference?: string;
 
+  /** When a paid ticket was put back on the board from the archive
+   *  (tickets.restored_at), stamped by the database. It stays on the board for
+   *  the rest of that day - see isArchived. Undefined on a row read before the
+   *  column existed; ticketToRow then leaves the column alone. */
+  restoredAt?: string | null;
   /** Taken off the board by hand (tickets.board_hidden). Still in the table
    *  view, which is where it is put back from. Undefined on a row read before
    *  the column existed — ticketToRow then leaves the column alone. */
@@ -165,7 +170,11 @@ export const isCancelled = (t: Pick<Ticket, 'st'>): boolean => t.st === 'cancell
  * 08:00 and one paid at 19:00 both leave the board overnight.
  *
  * Derived, not stored — recomputed on every render, so a ticket archives itself
- * as the day turns, and reappears the moment it is dragged out of שולם. */
+ * as the day turns, and reappears the moment it is dragged out of שולם.
+ *
+ * A ticket put back on the board from the archive (restoredAt) gets the same
+ * day over again: the clock runs from the later of the two stamps, so it is
+ * back in the archive the next morning with nothing else about it changed. */
 export const ARCHIVE_AFTER_DAYS = 1;
 
 /** Midnight at the start of the day `d` falls in, in the garage's own timezone
@@ -178,12 +187,15 @@ export const isArchived = (t: Ticket, now: Date = new Date()): boolean => {
   if (t.st === 'cancelled') return true;
   if (t.st !== 'paid') return false;
 
-  const paid = t.paidAt ? new Date(t.paidAt) : null;
+  const stamps = [t.paidAt, t.restoredAt]
+    .map((x) => (x ? new Date(x) : null))
+    .filter((d): d is Date => d !== null && !Number.isNaN(d.getTime()));
+  const paid = stamps.length ? new Date(Math.max(...stamps.map((d) => d.getTime()))) : null;
   /* No stamp: a row written before the migration landed, or by a client that
      has not caught up. Keep it on the board. A ticket somebody can still see is
      a ticket they can still act on; one that disappeared is the complaint this
      whole rule exists to answer. */
-  if (!paid || Number.isNaN(paid.getTime())) return false;
+  if (!paid) return false;
 
   const cutoff = startOfDay(paid);
   cutoff.setDate(cutoff.getDate() + ARCHIVE_AFTER_DAYS);

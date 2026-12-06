@@ -83,3 +83,28 @@ describe('a cancelled ticket', () => {
     expect(isArchived(t, at('2026-08-05T09:00:01'))).toBe(true);
   });
 });
+
+/* Put back on the board from the archive: the same day over again, counted
+   from the restore, and nothing else about the ticket changed. */
+describe('a ticket put back on the board', () => {
+  const t = ticket({ paidAt: '2026-08-01T10:00:00', restoredAt: '2026-08-05T15:00:00' });
+
+  it('is on the board for the rest of the day it was restored', () => {
+    expect(isArchived(t, at('2026-08-05T15:00:01'))).toBe(false);
+    expect(isArchived(t, at('2026-08-05T23:59:00'))).toBe(false);
+  });
+
+  it('is back in the archive the next morning', () => {
+    expect(isArchived(t, at('2026-08-06T00:00:00'))).toBe(true);
+  });
+
+  it('counts from the payment when that came later', () => {
+    const paidAfter = ticket({ paidAt: '2026-08-07T10:00:00', restoredAt: '2026-08-05T15:00:00' });
+    expect(isArchived(paidAfter, at('2026-08-07T20:00:00'))).toBe(false);
+  });
+
+  it('never brings back a cancelled ticket', () => {
+    const cancelled = ticket({ st: 'cancelled', restoredAt: '2026-08-05T15:00:00' });
+    expect(isArchived(cancelled, at('2026-08-05T16:00:00'))).toBe(true);
+  });
+});

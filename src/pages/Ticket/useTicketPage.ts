@@ -724,11 +724,14 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
      of it. The dialog opens on the whole remaining amount, because that is the
      common case and typing a total by hand is how a digit goes missing.
 
-     A full credit voids the invoice AND takes the ticket back out of שולם: the
-     money was returned, so a card still reading "paid" is a lie the garage will
-     read as takings. The status goes back to מוכן, which also lifts the ticket
-     out of the archive — a credited job is one somebody still has to deal with.
-     A partial credit changes no status: the ticket was paid, and most of it
+     A full credit voids the invoice and closes the ticket for good
+     (2026-12-06). It used to send the ticket back to מוכן to be worked on and
+     billed again; now a fully credited job is a closed record - it stays in
+     שולם (or reaches it, when an open חשבונית מס was credited), everything on
+     it is frozen but the internal notes, and a job to be done again is a new
+     ticket. The database holds it there (tickets_status_follows_credit). It is
+     no longer marked paid: the money went back, and the page says "זוכה".
+     A partial credit changes nothing here: the ticket was paid, and most of it
      still is.
 
      Admin only. The Edge Function refuses a member with a 403 of its own; this
@@ -770,7 +773,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
       if (cancelled) {
         /* Through save(), not setDraft: this has to reach the database and the
            board, and it is the same write any other status change makes. */
-        await save({ st: 'done', paid: false });
+        await save({ st: 'paid', paid: false });
       }
       /* Money that went back to a card gets the same confirmation a payment
          does — the approval is what the customer will ask for. */
@@ -806,6 +809,24 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     },
     [dispatch, saveTicket, ticket],
   );
+
+  /* Back on the board from the archive, for the rest of today. Nothing else
+     about the ticket changes: the database stamps restored_at with its own
+     clock (tickets_stamp_restored_at) and the board counts the day from it
+     (isArchived), so the ticket is in the archive again tomorrow morning. Off
+     the board by hand too, if it was - "back on the board" has to mean seen.
+     Applied at once, like setBoardHidden, and into the draft as well, so a
+     later save carries the new stamp rather than clearing it. */
+  const restoreToBoard = useCallback(() => {
+    const restored = { restoredAt: new Date().toISOString(), boardHidden: false };
+    setDraft((d) => ({ ...d, ...restored }));
+    saveTicket({ ...ticket, ...restored })
+      .then(() => dispatch(showInfo('ticket.restore.done')))
+      .catch((e) => {
+        setDraft((d) => ({ ...d, restoredAt: ticket.restoredAt, boardHidden: ticket.boardHidden }));
+        dispatch(showError(e));
+      });
+  }, [dispatch, saveTicket, ticket]);
 
   /** Cancel, never delete: a numbered work order stays on file under its
    *  customer. Asks for the reason (the database requires one), refuses up
@@ -1032,7 +1053,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     unclaimed,
     pending,
     patch, setWorks, assign, save, discard, issue, collect, credit, cancel, close, leave,
-    setBoardHidden,
+    setBoardHidden, restoreToBoard,
     /* מחיר סופי לכרטיס — admins only, enforced in the database. */
     canSetFinalPrice: isGarageAdmin(),
     setFinalPrice, raiseLabourTo,

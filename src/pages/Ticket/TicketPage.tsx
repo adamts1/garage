@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, isCancelled, money, VAT, waLink, waMessage, waNumber, workerChip,
+  assignableWorkers, cardPaymentReference, COLUMNS, isArchived, isCancelled, money, VAT, waLink, waMessage, waNumber, workerChip,
   type Ticket, type TicketPhoto, type Worker, type WorkerMap,
 } from '@garage/shared';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -120,9 +120,18 @@ export default function TicketPage({
      page offers none. Everything below the header sits in a disabled fieldset
      rather than threading a flag through every control. */
   const cancelled = isCancelled(ticket);
-  /* A live bill freezes the vehicle and the works — the database enforces
-     both, this only stops offering an edit it would refuse. */
-  const billLocked = cancelled || invoice?.status === 'issued';
+  /* Fully credited: the bill was cancelled by a credit note for the whole of
+     it, and no other stands. A closed record from then on - in שולם, every
+     field frozen but the internal notes (20261206090000). `invoice` is the
+     live bill when there is one, so this is only ever the credited one. */
+  const credited = !cancelled && invoice?.status === 'cancelled';
+  /* Frozen everywhere a cancelled ticket is, except the notes. */
+  const frozen = cancelled || credited;
+  /* A bill, standing or credited, freezes the vehicle and the works — the
+     database enforces both, this only stops offering an edit it would refuse. */
+  const billLocked = frozen || invoice?.status === 'issued';
+  /* Paid and aged off the board: it can be put back for the day. */
+  const archived = !cancelled && isArchived(ticket);
   const closed = isClosed(draft);
   const settled = isSettled(draft);
   /** The ticket's bill, while it stands — a fully credited one no longer bills anything. */
@@ -170,7 +179,7 @@ export default function TicketPage({
                   </span>
                 )}
                 <select
-                  disabled={cancelled}
+                  disabled={frozen}
                   className={`tp-assign-select${draft.who ? '' : ' none'}`}
                   aria-label={t('ticket.assignWorker')}
                   value={draft.who ?? ''}
@@ -219,6 +228,12 @@ export default function TicketPage({
             date: ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleDateString('he-IL') : '',
           })}</b>
           <span>{t('ticket.cancelledReason', { reason: ticket.cancelReason ?? '' })}</span>
+        </div>
+      )}
+      {/* The credit note that closed it is the ticket's primary document now. */}
+      {credited && (
+        <div className="tp-cancelled" role="status">
+          <b>{t('ticket.credited.banner', { docnum: page.documents.primary?.docnum ?? '' })}</b>
         </div>
       )}
 
@@ -282,7 +297,7 @@ export default function TicketPage({
                         aria-label={t(label)}
                         placeholder="-"
                         value={draft[field] ?? ''}
-                        disabled={notBilled ? cancelled : billLocked}
+                        disabled={notBilled ? frozen : billLocked}
                         title={billLocked && !notBilled ? t('ticket.customerLocked') : undefined}
                         onChange={(e) => page.patch({ [field]: e.target.value })}
                       />
@@ -516,7 +531,9 @@ export default function TicketPage({
             <div className={`bill-note${draft.paid && liveBill ? ' ok' : ''}`}>
               {liveBill
                 ? t(page.owed > 0 ? 'ticket.billOpen' : 'ticket.billPaid')
-                : t(draft.paid ? 'ticket.billPaidNoDoc' : 'ticket.billNone')}
+                : credited
+                  ? t('ticket.credited.bill')
+                  : t(draft.paid ? 'ticket.billPaidNoDoc' : 'ticket.billNone')}
             </div>
             <dl className="kv">
               <dt>{t('ticket.fields.status')}</dt>
@@ -525,9 +542,11 @@ export default function TicketPage({
               </dd>
               <dt>{t('ticket.fields.payment')}</dt>
               <dd>
-                {draft.paid
-                  ? t('ticket.paidWith', { method: payMethodLabel(t, draft.payMethod) ?? '-' })
-                  : draft.doc ? t('ticket.openCharge') : '-'}
+                {credited
+                  ? t('ticket.credited.payment')
+                  : draft.paid
+                    ? t('ticket.paidWith', { method: payMethodLabel(t, draft.payMethod) ?? '-' })
+                    : draft.doc ? t('ticket.openCharge') : '-'}
               </dd>
               <dt>{t('ticket.fields.document')}</dt><dd>{draft.doc ?? '-'}</dd>
             </dl>
@@ -563,6 +582,8 @@ export default function TicketPage({
               </div>
             )}
 
+            {/* Nothing to charge on a credited ticket: it is closed for good. */}
+            {!credited && (
             <button
               className="btn primary block"
               onClick={() => void page.close()}
@@ -576,6 +597,7 @@ export default function TicketPage({
                     ? t('ticket.collectPayment') // ready for pickup, still owes money
                     : t('ticket.closeAndCharge')}
             </button>
+            )}
 
             {/* ---- invoicing: the real tax document, issued through iCount ----
                  An issued invoice-receipt shows its legal number + PDF and can be
@@ -709,7 +731,9 @@ export default function TicketPage({
 
                 Both come from the shared builder, which switches on `closed`;
                 nothing about the wording is decided here. */}
-            {wa ? (
+            {/* Not on a credited ticket: either message would tell the
+                customer about a job and a payment that no longer stand. */}
+            {credited ? null : wa ? (
               <a
                 className="btn whatsapp block"
                 href={waLink(wa, waMessage({ ticket: draft, closed, total: totals.total, photos }))}
@@ -738,14 +762,22 @@ export default function TicketPage({
             </button>
 
             {/* The board's eye button, from inside the ticket. The table view
-                lists it either way. */}
-            <button
-              className="btn ghost block"
-              onClick={() => page.setBoardHidden(!ticket.boardHidden)}
-            >
-              {ticket.boardHidden ? <IconEye /> : <IconEyeOff />}{' '}
-              {t(ticket.boardHidden ? 'board.showOnBoard' : 'board.hideFromBoard')}
-            </button>
+                lists it either way. An archived ticket is off the board by
+                age, not by hand, so it gets the way back instead: on the board
+                for the rest of today, in the archive again tomorrow. */}
+            {archived ? (
+              <button className="btn ghost block" onClick={page.restoreToBoard}>
+                <IconEye /> {t('ticket.restore.button')}
+              </button>
+            ) : (
+              <button
+                className="btn ghost block"
+                onClick={() => page.setBoardHidden(!ticket.boardHidden)}
+              >
+                {ticket.boardHidden ? <IconEye /> : <IconEyeOff />}{' '}
+                {t(ticket.boardHidden ? 'board.showOnBoard' : 'board.hideFromBoard')}
+              </button>
+            )}
           </section>
         </aside>
       </fieldset>
