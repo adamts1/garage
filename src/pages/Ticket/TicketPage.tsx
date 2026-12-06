@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, isCancelled, money, VAT, waMessage, waNumber, workerChip,
+  assignableWorkers, cardPaymentReference, COLUMNS, isCancelled, money, VAT, waLink, waMessage, waNumber, workerChip,
   type Ticket, type TicketPhoto, type Worker, type WorkerMap,
 } from '@garage/shared';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -712,7 +712,7 @@ export default function TicketPage({
             {wa ? (
               <a
                 className="btn whatsapp block"
-                href={`https://wa.me/${wa}?text=${encodeURIComponent(waMessage({ ticket: draft, closed, total: totals.total, photos }))}`}
+                href={waLink(wa, waMessage({ ticket: draft, closed, total: totals.total, photos }))}
                 target="_blank"
                 rel="noreferrer"
               >

@@ -120,7 +120,7 @@ describe('the WhatsApp message', () => {
     expect(msg).toContain('(כולל מע״מ)');
     expect(msg).toContain('מע״מ הכלול במחירים: -₪76.27');
     expect(msg).toContain('סה״כ לפני מע״מ: ₪423.73');
-    expect(msg).toContain('סה״כ לתשלום: ₪500.00');
+    expect(msg).toContain('סה״כ לתשלום: *₪500.00*');
   });
 });
 
