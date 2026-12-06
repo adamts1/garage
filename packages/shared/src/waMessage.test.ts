@@ -86,7 +86,7 @@ describe('waMessage — ready for pickup', () => {
   });
 
   it('states the total', () => {
-    expect(waMessage(ready())).toContain('💰 *סה״כ לתשלום: ₪1,180.00*');
+    expect(waMessage(ready())).toContain('סה״כ לתשלום: *₪1,180.00*');
   });
 
   it('says payment is due on collection when unpaid', () => {
@@ -136,7 +136,7 @@ describe('waMessage — ready for pickup', () => {
   it('omits the works header when the ticket carries none', () => {
     const text = waMessage(ready({ works: [] }, 0));
     expect(text).not.toContain('העבודות שבוצעו');
-    expect(text).toContain('סה״כ לתשלום: ₪0.00');
+    expect(text).toContain('סה״כ לתשלום: *₪0.00*');
   });
 
   it('names the car generically when the ticket has none', () => {
@@ -166,7 +166,7 @@ describe('waMessage — quote for approval', () => {
     expect(text).toContain('• *בלמים* - ₪600.00');
     expect(text).toContain('סה״כ לפני מע״מ: ₪800.00');
     expect(text).toContain('מע״מ (18%): ₪144.00');
-    expect(text).toContain('סה״כ לתשלום: ₪944.00');
+    expect(text).toContain('סה״כ לתשלום: *₪944.00*');
   });
 
   it('falls back to the ticket title when there are no works to price', () => {
@@ -215,7 +215,7 @@ describe('waMessage — itemisation', () => {
     expect(text).toContain('◦ רפידות ×2 (₪150.00 ליח׳) - ₪300.00');
     expect(text).toContain('סה״כ לפני מע״מ: ₪600.00');
     expect(text).toContain('מע״מ (18%): ₪108.00');
-    expect(text).toContain('סה״כ לתשלום: ₪708.00');
+    expect(text).toContain('סה״כ לתשלום: *₪708.00*');
   });
 
   /* Without works the total is the ticket's own amount, and there is nothing
@@ -224,7 +224,7 @@ describe('waMessage — itemisation', () => {
     const text = waMessage({ ticket: ticket({ works: [] }), closed: true, total: 500 });
     expect(text).not.toContain('סה״כ לפני מע״מ');
     expect(text).not.toContain('מע״מ (18%)');
-    expect(text).toContain('סה״כ לתשלום: ₪500.00');
+    expect(text).toContain('סה״כ לתשלום: *₪500.00*');
   });
 });
 
@@ -242,7 +242,7 @@ describe('waMessage — photos', () => {
 
   it('uses the singular for one photo, and does not number it', () => {
     const text = waMessage(withPhotos([photo(1)]));
-    expect(text).toContain('📷 תמונה מהמוסך:');
+    expect(text).toContain('תמונה מהמוסך:');
     expect(text).toContain('https://x/functions/v1/photo/code1');
     expect(text).not.toContain('תמונה 1:');
   });
