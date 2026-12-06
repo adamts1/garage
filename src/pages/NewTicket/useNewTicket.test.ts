@@ -210,7 +210,7 @@ describe('a car already open for this customer', () => {
       searchCustomers: vi.fn(async () => ({ rows: [], total: 0 })),
       customersWithPhone: vi.fn(async () => []),
       customerHoldingIdNumber: vi.fn(async () => null),
-      ticketsWithLiveBill: vi.fn(async (keys: string[]) => new Set(keys.filter((k) => billedKeys.includes(k)))),
+      ticketsBilled: vi.fn(async (keys: string[]) => new Set(keys.filter((k) => billedKeys.includes(k)))),
     }));
     const { useNewTicket: fresh } = await import('./useNewTicket');
     const setTickets = vi.fn();

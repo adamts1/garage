@@ -303,9 +303,9 @@ export function ticketsOnCarFor<T extends Pick<Ticket, 'k' | 'st' | 'plate' | 'p
 
 /** The work orders still open on this car for this customer — what the intake
  *  form asks about before opening another one (2026-11-18). A ticket is closed
- *  only once it is paid AND carries a live bill (חשבונית מס / מס-קבלה); paid
+ *  only once it is paid AND billed (a חשבונית מס / מס-קבלה, standing or credited); paid
  *  with no bill, or billed and unpaid, is still open. `billed` is the keys
- *  known to carry one — see ticketsWithLiveBill. */
+ *  known to carry one — see ticketsBilled. */
 export function openTicketsFor<T extends Pick<Ticket, 'k' | 'st' | 'plate' | 'phone' | 'customerId' | 'legacy'>>(
   tickets: readonly T[],
   who: { plate: string; customerId?: string | null; phone?: string | null },

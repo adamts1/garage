@@ -17,7 +17,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  isCancelled, listWorkers, PRINT_PAGE_PX, ticketHasLiveBill, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
+  isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
@@ -78,7 +78,7 @@ export default function TicketEditor({
   useEffect(() => {
     let alive = true;
     setBilled(false);
-    ticketHasLiveBill(ticketKey)
+    ticketIsBilled(ticketKey)
       .then((b) => { if (alive) setBilled(b); })
       .catch(() => {});
     return () => { alive = false; };
