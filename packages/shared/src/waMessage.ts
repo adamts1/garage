@@ -37,7 +37,7 @@ export const waNumber = (phone?: string | null): string | null => {
 /* The link that opens WhatsApp with the message typed in.
 
    Not wa.me. Its redirect to api.whatsapp.com re-encodes the text and turns
-   every emoji outside the basic plane - 🚗, 💰, 🔧, 📷 - into U+FFFD, the black
+   every emoji outside the basic plane - the 🚗 below - into U+FFFD, the black
    diamond with a question mark, while letters and the RLM marks pass. Going to
    api.whatsapp.com directly skips the redirect and the emoji arrive whole. It
    is registered as an app link for WhatsApp and WhatsApp Business on iOS and
@@ -70,7 +70,7 @@ const photoLines = (photos: readonly TicketPhoto[]): string[] => {
   const rest = photos.length - shown.length;
   return [
     '',
-    photos.length > 1 ? '📷 תמונות מהמוסך:' : '📷 תמונה מהמוסך:',
+    photos.length > 1 ? 'תמונות מהמוסך:' : 'תמונה מהמוסך:',
     ...shown.map((p, i) =>
       // A single photo needs no number - "תמונה 1" out of one is noise.
       shown.length > 1 ? `תמונה ${i + 1}: ${p.shareUrl || p.url}` : (p.shareUrl || p.url),
@@ -104,7 +104,8 @@ const rtl = (lines: string[]): string =>
 /* WhatsApp's bold is *text*, and it holds only when the opening star follows a
    space (or starts the line) and the closing one is followed by a space or the
    end - an RLM straight against either star breaks it, which is why SEP puts
-   its mark after the space and no bold text ever opens a line. A star inside a
+   its mark after the space and no bold text ever opens a line: the amount due
+   is bold, not the words before it. A star inside a
    name would end the bold early, so names lose theirs. */
 const bold = (text: string): string => {
   const t = text.replace(/\*/g, '').trim();
@@ -211,12 +212,12 @@ export function waMessage({ ticket, closed, total, photos = [] }: WaMessageInput
       `הרכב ${car} מוכן לאיסוף 🚗`,
       '',
       // Only when there is something to list — an empty header reads as a bug.
-      ...(works.length ? ['🔧 *העבודות שבוצעו*', ...worksBlock(works)] : []),
+      ...(works.length ? ['העבודות שבוצעו:', ...worksBlock(works)] : []),
       RULE,
       ...(works.length && vat > 0
         ? [...vatDiscountLines(sum), `סה״כ לפני מע״מ: ${money(sum.net)}`, `מע״מ (${Math.round(VAT * 100)}%): ${money(vat)}`]
         : []),
-      `💰 *סה״כ לתשלום: ${money(total)}*`,
+      `סה״כ לתשלום: *${money(total)}*`,
       ticket.paid ? paidLine(ticket.payMethod) : 'התשלום יתבצע בעת האיסוף.',
       RULE,
       ...photoLines(photos),
@@ -235,7 +236,7 @@ export function waMessage({ ticket, closed, total, photos = [] }: WaMessageInput
     ...vatDiscountLines(sum),
     `סה״כ לפני מע״מ: ${money(sum.net)}`,
     `מע״מ (${Math.round(VAT * 100)}%): ${money(sum.vat)}`,
-    `💰 *סה״כ לתשלום: ${money(sum.total)}*`,
+    `סה״כ לתשלום: *${money(sum.total)}*`,
     RULE,
     ...photoLines(photos),
     '',
