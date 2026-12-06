@@ -6,7 +6,12 @@ vi.mock('./auth', async (importActual) => ({
   garageName: () => 'מוסך הצפון',
 }));
 
-const { WA_PHOTO_LIMIT, waMessage, waNumber } = await import('./waMessage');
+const { WA_PHOTO_LIMIT, waMessage: sent, waNumber } = await import('./waMessage');
+
+const RLM = '\u200F';
+/** The message as the customer reads it: the direction marks are invisible, so
+ *  the wording tests read past them and the right-to-left tests look at them. */
+const waMessage = (...args: Parameters<typeof sent>) => sent(...args).replaceAll(RLM, '');
 
 const work = (name: string, labor = 0, items: TicketWork['items'] = []): TicketWork => ({
   uid: `w-${name}`,
@@ -76,12 +81,12 @@ describe('waMessage — ready for pickup', () => {
   it('names the customer, the car and every work done', () => {
     const text = waMessage(ready());
     expect(text).toContain('שלום דנה כהן');
-    expect(text).toContain('טויוטה קורולה (12-345-67)');
-    expect(text).toContain('• החלפת רפידות');
+    expect(text).toContain('*טויוטה קורולה* (12-345-67)');
+    expect(text).toContain('• *החלפת רפידות*');
   });
 
   it('states the total', () => {
-    expect(waMessage(ready())).toContain('סה״כ לתשלום: ₪1,180.00');
+    expect(waMessage(ready())).toContain('💰 *סה״כ לתשלום: ₪1,180.00*');
   });
 
   it('says payment is due on collection when unpaid', () => {
@@ -157,8 +162,8 @@ describe('waMessage — quote for approval', () => {
     );
 
     expect(text).toContain('נדרש אישורך');
-    expect(text).toContain('• החלפת שמן - ₪200.00');
-    expect(text).toContain('• בלמים - ₪600.00');
+    expect(text).toContain('• *החלפת שמן* - ₪200.00');
+    expect(text).toContain('• *בלמים* - ₪600.00');
     expect(text).toContain('סה״כ לפני מע״מ: ₪800.00');
     expect(text).toContain('מע״מ (18%): ₪144.00');
     expect(text).toContain('סה״כ לתשלום: ₪944.00');
@@ -166,7 +171,7 @@ describe('waMessage — quote for approval', () => {
 
   it('falls back to the ticket title when there are no works to price', () => {
     expect(waMessage(quote({ works: [], title: 'רעש מהגלגל הקדמי' }))).toContain(
-      '• רעש מהגלגל הקדמי',
+      '• *רעש מהגלגל הקדמי*',
     );
   });
 
@@ -180,8 +185,8 @@ describe('waMessage — itemisation', () => {
 
   it('breaks a work into its labour and its parts', () => {
     const text = waMessage({ ticket: ticket({ works: [brakes] }), closed: false, total: 0 });
-    expect(text).toContain('• בלמים - ₪600.00');
-    expect(text).toContain('◦ עבודה: ₪300.00');
+    expect(text).toContain('• *בלמים* - ₪600.00');
+    expect(text).toContain('◦ עבודה - ₪300.00');
     expect(text).toContain('◦ רפידות ×2 (₪150.00 ליח׳) - ₪300.00');
   });
 
@@ -200,13 +205,13 @@ describe('waMessage — itemisation', () => {
       closed: false,
       total: 0,
     });
-    expect(text).toContain('• אבחון - ₪250.00');
-    expect(text).not.toContain('עבודה: ₪250.00');
+    expect(text).toContain('• *אבחון* - ₪250.00');
+    expect(text).not.toContain('עבודה - ₪250.00');
   });
 
   it('itemises the pickup notice too, and its lines add up to the total it states', () => {
     const text = waMessage({ ticket: ticket({ works: [brakes] }), closed: true, total: 708 });
-    expect(text).toContain('• בלמים - ₪600.00');
+    expect(text).toContain('• *בלמים* - ₪600.00');
     expect(text).toContain('◦ רפידות ×2 (₪150.00 ליח׳) - ₪300.00');
     expect(text).toContain('סה״כ לפני מע״מ: ₪600.00');
     expect(text).toContain('מע״מ (18%): ₪108.00');
@@ -237,7 +242,7 @@ describe('waMessage — photos', () => {
 
   it('uses the singular for one photo, and does not number it', () => {
     const text = waMessage(withPhotos([photo(1)]));
-    expect(text).toContain('תמונה מהמוסך:');
+    expect(text).toContain('📷 תמונה מהמוסך:');
     expect(text).toContain('https://x/functions/v1/photo/code1');
     expect(text).not.toContain('תמונה 1:');
   });
@@ -269,5 +274,51 @@ describe('waMessage — photos', () => {
 
   it('does not add an "and N more" line when nothing was left out', () => {
     expect(waMessage(withPhotos([photo(1), photo(2)]))).not.toContain('ועוד');
+  });
+});
+
+describe('waMessage — right to left', () => {
+  const english = work('BMW service', 300, [{ sku: 'P1', name: 'Castrol 5W30', qty: 1, price: 120 }]);
+  const text = (closed: boolean) =>
+    sent({
+      ticket: ticket({ works: [english], car: 'Mazda 3' }),
+      closed,
+      total: 0,
+      photos: [photo(1)],
+    });
+
+  /* WhatsApp takes a line's direction from its first letter, so a line opening
+     with "BMW" or "Castrol" would turn left to right without the mark. */
+  it('opens every line but the blank ones and the bare link with a right-to-left mark', () => {
+    for (const closed of [false, true]) {
+      for (const line of text(closed).split('\n')) {
+        if (!line || line.startsWith('https://')) continue;
+        expect(line.startsWith(RLM), line).toBe(true);
+      }
+    }
+  });
+
+  it('leaves a link alone so it stays a link', () => {
+    expect(text(true).split('\n')).toContain('https://x/functions/v1/photo/code1');
+  });
+
+  /* After an English name the price would be read as part of the English. */
+  it('marks the gap between an English name and its price', () => {
+    const t = text(false);
+    expect(t).toContain(`*BMW service* ${RLM}- ₪420.00`);
+    expect(t).toContain(`Castrol 5W30 ${RLM}- ₪120.00`);
+    expect(t).toContain(`*Mazda 3* ${RLM}(12-345-67)`);
+  });
+
+  /* WhatsApp drops the bold when a star touches anything but a space. */
+  it('never puts a mark against a bold star', () => {
+    for (const closed of [false, true]) {
+      expect(text(closed)).not.toMatch(new RegExp(`${RLM}\\*|\\*${RLM}`));
+    }
+  });
+
+  it('keeps a star in a name from breaking the bold', () => {
+    const t = waMessage({ ticket: ticket({ works: [work('ניקוי *פנימי*', 100)] }), closed: false, total: 0 });
+    expect(t).toContain('• *ניקוי פנימי* - ₪100.00');
   });
 });

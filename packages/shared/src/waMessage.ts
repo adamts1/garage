@@ -59,7 +59,7 @@ const photoLines = (photos: readonly TicketPhoto[]): string[] => {
   const rest = photos.length - shown.length;
   return [
     '',
-    photos.length > 1 ? 'תמונות מהמוסך:' : 'תמונה מהמוסך:',
+    photos.length > 1 ? '📷 תמונות מהמוסך:' : '📷 תמונה מהמוסך:',
     ...shown.map((p, i) =>
       // A single photo needs no number - "תמונה 1" out of one is noise.
       shown.length > 1 ? `תמונה ${i + 1}: ${p.shareUrl || p.url}` : (p.shareUrl || p.url),
@@ -67,6 +67,41 @@ const photoLines = (photos: readonly TicketPhoto[]): string[] => {
     ...(rest > 0 ? [`(ועוד ${rest} תמונות בכרטיס)`] : []),
   ];
 };
+
+/* Right to left, whatever the names are written in.
+
+   WhatsApp sets each line's direction from its first letter. Every line here
+   starts in Hebrew - until a garage names a part "Castrol 5W30" or a work "BMW
+   service", and that line turns left to right, the bullet jumps to the far
+   side and the price lands next to it. Inside a line the same rule bites again:
+   a price after an English name is read as part of the English and is placed
+   at the wrong end of it.
+
+   RLM (U+200F) is an invisible letter that counts as Hebrew. One at the start
+   of every line fixes the line's direction; one before each " - " that follows
+   a name keeps the price on the left of it. A link is left bare - a line that
+   is nothing but a URL is left to right by nature, and a mark glued to its
+   front risks the chat app no longer seeing a link. */
+const RLM = '\u200F';
+/** Between a name a garage typed and the price after it. */
+const SEP = ` ${RLM}- `;
+
+const isLink = (line: string) => /^https?:\/\//.test(line);
+const rtl = (lines: string[]): string =>
+  lines.map((l) => (l && !isLink(l) ? RLM + l : l)).join('\n');
+
+/* WhatsApp's bold is *text*, and it holds only when the opening star follows a
+   space (or starts the line) and the closing one is followed by a space or the
+   end - an RLM straight against either star breaks it, which is why SEP puts
+   its mark after the space and no bold text ever opens a line. A star inside a
+   name would end the bold early, so names lose theirs. */
+const bold = (text: string): string => {
+  const t = text.replace(/\*/g, '').trim();
+  return t ? `*${t}*` : '';
+};
+
+/** Between the itemisation and the totals, and after the amount due. */
+const RULE = '━━━━━━━━━━━━';
 
 /* One work, priced, with the parts that make up its price underneath.
 
@@ -93,16 +128,24 @@ const discTag = (pct?: number, vatDiscount?: boolean): string => {
 
 const partLine = (p: PartRow): string =>
   p.qty > 1
-    ? `   ◦ ${p.name} ×${p.qty} (${money(partUnitNet(p))} ליח׳) - ${money(partLineTotal(p))}${discTag(p.discount, p.vatDiscount)}`
-    : `   ◦ ${p.name} - ${money(partLineTotal(p))}${discTag(p.discount, p.vatDiscount)}`;
+    ? `   ◦ ${p.name} ×${p.qty} (${money(partUnitNet(p))} ליח׳)${SEP}${money(partLineTotal(p))}${discTag(p.discount, p.vatDiscount)}`
+    : `   ◦ ${p.name}${SEP}${money(partLineTotal(p))}${discTag(p.discount, p.vatDiscount)}`;
 
 const workLines = (w: TicketWork): string[] => [
   /* With no parts the header is the labour, so its discount is named there. */
-  `• ${w.name} - ${money(workTotal(w))}${w.items.length ? '' : discTag(w.laborDiscount, w.laborVatDiscount)}`,
+  `• ${bold(w.name) || w.name}${SEP}${money(workTotal(w))}${w.items.length ? '' : discTag(w.laborDiscount, w.laborVatDiscount)}`,
   ...(w.items.length
-    ? [...(w.labor ? [`   ◦ עבודה: ${money(laborNet(w))}${discTag(w.laborDiscount, w.laborVatDiscount)}`] : []), ...w.items.map(partLine)]
+    ? [...(w.labor ? [`   ◦ עבודה${SEP}${money(laborNet(w))}${discTag(w.laborDiscount, w.laborVatDiscount)}`] : []), ...w.items.map(partLine)]
     : []),
 ];
+
+/* The works, each a group. A blank line between them only when some work has
+   parts under it - that is when the eye needs telling where one ends; a list
+   of one-line works reads better tight. */
+const worksBlock = (works: TicketWork[]): string[] => {
+  const spaced = works.some((w) => w.items.length > 0);
+  return works.flatMap((w, i) => [...(spaced && i > 0 ? [''] : []), ...workLines(w)]);
+};
 
 /** Only what the message says; anything else on a ticket is the sender's business. */
 export type WaTicket = Pick<Ticket, 'customer' | 'car' | 'plate' | 'title' | 'paid'> &
@@ -134,7 +177,7 @@ const vatDiscountLines = (sum: ReturnType<typeof worksSummary>): string[] =>
 
 export function waMessage({ ticket, closed, total, photos = [] }: WaMessageInput): string {
   const works: TicketWork[] = ticket.works ?? [];
-  const car = `${ticket.car || 'הרכב'} (${ticket.plate || '-'})`;
+  const car = `${bold(ticket.car || '') || 'הרכב'} ${RLM}(${ticket.plate || '-'})`;
   const greeting = `שלום ${ticket.customer},`;
 
   if (closed) {
@@ -152,39 +195,42 @@ export function waMessage({ ticket, closed, total, photos = [] }: WaMessageInput
     const sum = worksSummary(works, ticket.finalPrice);
     const vat = total - sum.net;
 
-    return [
+    return rtl([
       greeting,
       `הרכב ${car} מוכן לאיסוף 🚗`,
       '',
       // Only when there is something to list — an empty header reads as a bug.
-      ...(works.length ? ['העבודות שבוצעו:', ...works.flatMap(workLines), ''] : []),
+      ...(works.length ? ['🔧 *העבודות שבוצעו*', ...worksBlock(works)] : []),
+      RULE,
       ...(works.length && vat > 0
         ? [...vatDiscountLines(sum), `סה״כ לפני מע״מ: ${money(sum.net)}`, `מע״מ (${Math.round(VAT * 100)}%): ${money(vat)}`]
         : []),
-      `סה״כ לתשלום: ${money(total)}`,
+      `💰 *סה״כ לתשלום: ${money(total)}*`,
       ticket.paid ? paidLine(ticket.payMethod) : 'התשלום יתבצע בעת האיסוף.',
+      RULE,
       ...photoLines(photos),
       '',
       `${garageName()} · נשמח לראותך`,
-    ].join('\n');
+    ]);
   }
 
   const sum = worksSummary(works, ticket.finalPrice);
-  return [
+  return rtl([
     greeting,
     `לרכב ${car} נדרש אישורך לביצוע העבודות הבאות:`,
     '',
-    ...(works.length ? works.flatMap(workLines) : [`• ${ticket.title || 'טיפול'}`]),
-    '',
+    ...(works.length ? worksBlock(works) : [`• ${bold(ticket.title || '') || 'טיפול'}`]),
+    RULE,
     ...vatDiscountLines(sum),
     `סה״כ לפני מע״מ: ${money(sum.net)}`,
     `מע״מ (${Math.round(VAT * 100)}%): ${money(sum.vat)}`,
-    `סה״כ לתשלום: ${money(sum.total)}`,
+    `💰 *סה״כ לתשלום: ${money(sum.total)}*`,
+    RULE,
     ...photoLines(photos),
     '',
     'נא אשרו לביצוע. תודה,',
     garageName(),
-  ].join('\n');
+  ]);
 }
 
 /** A method is recorded most of the time but not always; saying "שולם ב" and
