@@ -1,6 +1,8 @@
-/* The onboarding form as the person fills it in — strings for numbers, a mode
-   for card clearing — and its conversion to what the server takes. Pure, and
-   tested: the conversion is where "18" becomes 0.18. */
+/**
+ * This file holds the onboarding form and its conversion to the server input.
+ * The form keeps each number as text, because the person types it.
+ * The conversion is pure and has tests. For example, it changes "18" to 0.18.
+ */
 
 import type {
   BookkeepingSoftware,
@@ -10,16 +12,26 @@ import type {
   OnboardingInput,
 } from '../../api/types';
 
-/** none: no card settings at all. installments: limits for a card taken on the
- *  garage's own terminal and recorded by hand. pelecard: connected clearing. */
-export type PaymentsMode = 'none' | 'installments' | 'pelecard';
+/**
+ * The card payment setup that the person selects for the new garage.
+ */
+export enum PaymentsMode {
+  /** The garage has no card settings. */
+  None = 'none',
+  /** The garage takes the card on its own terminal and records the payment by hand. */
+  Installments = 'installments',
+  /** The garage uses connected Pelecard clearing. */
+  Pelecard = 'pelecard',
+}
+
+export type LetterheadForm = Record<keyof Letterhead, string>;
 
 export interface OnboardingForm {
   env: EnvId;
   confirmEnv: string;
 
   name: string;
-  letterhead: Record<keyof Letterhead, string>;
+  letterhead: LetterheadForm;
   seedCatalog: boolean;
 
   email: string;
@@ -47,83 +59,159 @@ export interface OnboardingForm {
   realTerminal: boolean;
 }
 
-export const emptyLetterhead = (): Record<keyof Letterhead, string> => ({
-  printName: '', motto: '', services: '', address: '', phone: '', fax: '', licenseNo: '', taxId: '',
-});
+export function emptyLetterhead(): LetterheadForm {
+  return {
+    printName: '',
+    motto: '',
+    services: '',
+    address: '',
+    phone: '',
+    fax: '',
+    licenseNo: '',
+    taxId: '',
+  };
+}
 
-export const emptyForm = (env: EnvId = 'staging'): OnboardingForm => ({
-  env,
-  confirmEnv: '',
-  name: '',
-  letterhead: emptyLetterhead(),
-  seedCatalog: false,
-  email: '',
-  password: '',
-  invoicingOn: false,
-  cid: '',
-  token: '',
-  vatPercent: '18',
-  docType: 'invoice_receipt',
-  invoicingActive: true,
-  software: '',
-  accountantEmail: '',
-  paymentsMode: 'none',
-  terminal: '',
-  terminalUser: '',
-  terminalPassword: '',
-  shopNo: '',
-  maxInstallments: '12',
-  installmentsMin: '0',
-  paymentsActive: false,
-  allowTestTerminal: false,
-  realTerminal: false,
-});
+export function emptyForm(env: EnvId = 'staging'): OnboardingForm {
+  return {
+    env,
+    confirmEnv: '',
+    name: '',
+    letterhead: emptyLetterhead(),
+    seedCatalog: false,
+    email: '',
+    password: '',
+    invoicingOn: false,
+    cid: '',
+    token: '',
+    vatPercent: '18',
+    docType: 'invoice_receipt',
+    invoicingActive: true,
+    software: '',
+    accountantEmail: '',
+    paymentsMode: PaymentsMode.None,
+    terminal: '',
+    terminalUser: '',
+    terminalPassword: '',
+    shopNo: '',
+    maxInstallments: '12',
+    installmentsMin: '0',
+    paymentsActive: false,
+    allowTestTerminal: false,
+    realTerminal: false,
+  };
+}
 
-/** A number the person typed; blank or junk is NaN, which validation refuses. */
-const num = (s: string): number => (s.trim() === '' ? Number.NaN : Number(s));
+/**
+ * Reads a number that the person typed.
+ * Empty text gives NaN, and the validation refuses NaN.
+ */
+function parseTypedNumber(typedText: string): number {
+  if (typedText.trim() === '') {
+    return Number.NaN;
+  }
+  return Number(typedText);
+}
 
-export function toInput(form: OnboardingForm): OnboardingInput {
-  /* A new garage has no letterhead to keep, so a blank field is simply not
-     sent rather than sent as "clear it". */
+/**
+ * Changes a VAT percent to a fraction. For example, "17.5" becomes 0.175.
+ * The rounding removes floating-point noise.
+ */
+function vatPercentToRate(vatPercent: string): number {
+  return Math.round(parseTypedNumber(vatPercent) * 100) / 10000;
+}
+
+/**
+ * A new garage has no letterhead to keep.
+ * Thus the result does not include an empty field. An empty field is not a "clear it" command.
+ */
+function filledLetterhead(letterheadForm: LetterheadForm): Partial<Letterhead> {
   const letterhead: Partial<Letterhead> = {};
-  for (const [k, v] of Object.entries(form.letterhead) as [keyof Letterhead, string][]) {
-    if (v.trim()) letterhead[k] = v.trim();
+  const fields = Object.entries(letterheadForm) as [keyof Letterhead, string][];
+
+  for (const [fieldName, fieldValue] of fields) {
+    const trimmedValue: string = fieldValue.trim();
+    if (trimmedValue) {
+      letterhead[fieldName] = trimmedValue;
+    }
+  }
+  return letterhead;
+}
+
+function invoicingInput(form: OnboardingForm): OnboardingInput['invoicing'] {
+  if (!form.invoicingOn) {
+    return null;
+  }
+  return {
+    provider: 'icount',
+    cid: form.cid.trim(),
+    token: form.token.trim(),
+    vatRate: vatPercentToRate(form.vatPercent),
+    docType: form.docType,
+    active: form.invoicingActive,
+  };
+}
+
+/**
+ * Bookkeeping is a part of the invoicing section.
+ * If invoicing is off, the result has no bookkeeping, although the fields can have text.
+ */
+function bookkeepingInput(form: OnboardingForm): OnboardingInput['bookkeeping'] {
+  const accountantEmail: string = form.accountantEmail.trim();
+  const isBookkeepingGiven: boolean = form.invoicingOn && Boolean(form.software || accountantEmail);
+
+  if (!isBookkeepingGiven) {
+    return null;
+  }
+  return {
+    software: form.software || null,
+    accountantEmail,
+  };
+}
+
+/**
+ * Only the Pelecard mode sends the terminal credentials, the shop number and the "active" flag.
+ * The installments mode sends only the installment limits.
+ */
+function paymentsInput(form: OnboardingForm): OnboardingInput['payments'] {
+  if (form.paymentsMode === PaymentsMode.None) {
+    return null;
   }
 
-  /* Bookkeeping is part of the invoicing section; switching invoicing off
-     drops it even if fields were filled before. */
-  const bookkeepingGiven = form.invoicingOn && Boolean(form.software || form.accountantEmail.trim());
+  const isPelecard: boolean = form.paymentsMode === PaymentsMode.Pelecard;
 
+  return {
+    credentials: isPelecard
+      ? {
+          terminal: form.terminal.trim(),
+          user: form.terminalUser.trim(),
+          password: form.terminalPassword,
+        }
+      : null,
+    shopNo: isPelecard ? form.shopNo.trim() : '',
+    maxInstallments: parseTypedNumber(form.maxInstallments),
+    installmentsMin: parseTypedNumber(form.installmentsMin),
+    active: isPelecard && form.paymentsActive,
+    allowTestTerminal: form.allowTestTerminal,
+    realTerminal: form.realTerminal,
+  };
+}
+
+export function toInput(form: OnboardingForm): OnboardingInput {
   return {
     env: form.env,
     confirmEnv: form.confirmEnv,
-    garage: { name: form.name.trim(), letterhead, seedCatalog: form.seedCatalog },
-    admin: { email: form.email.trim(), password: form.password },
-    invoicing: form.invoicingOn
-      ? {
-          provider: 'icount',
-          cid: form.cid.trim(),
-          token: form.token.trim(),
-          vatRate: Math.round(num(form.vatPercent) * 100) / 10000,
-          docType: form.docType,
-          active: form.invoicingActive,
-        }
-      : null,
-    bookkeeping: bookkeepingGiven
-      ? { software: form.software || null, accountantEmail: form.accountantEmail.trim() }
-      : null,
-    payments: form.paymentsMode === 'none'
-      ? null
-      : {
-          credentials: form.paymentsMode === 'pelecard'
-            ? { terminal: form.terminal.trim(), user: form.terminalUser.trim(), password: form.terminalPassword }
-            : null,
-          shopNo: form.paymentsMode === 'pelecard' ? form.shopNo.trim() : '',
-          maxInstallments: num(form.maxInstallments),
-          installmentsMin: num(form.installmentsMin),
-          active: form.paymentsMode === 'pelecard' && form.paymentsActive,
-          allowTestTerminal: form.allowTestTerminal,
-          realTerminal: form.realTerminal,
-        },
+    garage: {
+      name: form.name.trim(),
+      letterhead: filledLetterhead(form.letterhead),
+      seedCatalog: form.seedCatalog,
+    },
+    admin: {
+      email: form.email.trim(),
+      password: form.password,
+    },
+    invoicing: invoicingInput(form),
+    bookkeeping: bookkeepingInput(form),
+    payments: paymentsInput(form),
   };
 }
