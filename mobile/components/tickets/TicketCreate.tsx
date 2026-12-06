@@ -27,7 +27,7 @@ import {
   searchCustomers,
   subscribeToTable,
   ticketsOnCarFor,
-  ticketsWithLiveBill,
+  ticketsBilled,
   worksSummary,
 } from '@garage/shared';
 import type { Customer, CustomerWithVehicles, PlateOwner, TicketWork, Vehicle } from '@garage/shared';
@@ -422,7 +422,7 @@ function useBilled(paidKeys: string): Set<string> | null {
   useEffect(() => {
     if (!settled) return;
     let alive = true;
-    ticketsWithLiveBill(settled.split(','))
+    ticketsBilled(settled.split(','))
       .then((set) => { if (alive) setAnswer({ key: settled, set }); })
       .catch(() => {});
     return () => { alive = false; };

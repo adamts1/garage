@@ -186,33 +186,38 @@ export const listTicketInvoices = async (ticketKey: string): Promise<Invoice[]> 
   return (data ?? []).map(rowToInvoice);
 };
 
-/** Whether a ticket carries a live bill — a חשבונית מס or מס-קבלה still
- *  'issued'. Such a ticket's vehicle, works and parts are frozen by the
- *  database (tickets_vehicle_follows_invoice, works_follow_ticket_lock); this
- *  lets a screen stop offering the edit instead of failing on save. The web
- *  reads it off the invoices it already loads; the phone asks with this. */
-export const ticketHasLiveBill = async (ticketKey: string): Promise<boolean> => {
+/* A ticket is billed once it has a bill - a חשבונית מס or מס-קבלה - standing
+   ('issued') or fully credited ('cancelled'). Either way it is closed: its
+   vehicle, customer, works and parts are frozen by the database
+   (tickets_vehicle_follows_invoice, works_follow_ticket_lock, ...), and a
+   fully credited one stays in שולם for good (20261206090000). These let a
+   screen stop offering the edit instead of failing on save. The web reads it
+   off the invoices it already loads; the phone asks with these. */
+const BILLED: readonly InvoiceStatus[] = ['issued', 'cancelled'];
+
+/** Whether a ticket is billed (see above). */
+export const ticketIsBilled = async (ticketKey: string): Promise<boolean> => {
   const { count, error } = await getClient()
     .from('invoices')
     .select('id', { count: 'exact', head: true })
     .eq('ticket_key', ticketKey)
     .in('doc_type', ['invoice_receipt', 'tax_invoice'])
-    .eq('status', 'issued');
+    .in('status', [...BILLED]);
   if (error) throw error;
   return (count ?? 0) > 0;
 };
 
-/** Which of these tickets carry a live bill — the same rule as
- *  ticketHasLiveBill, for several at once. Used to tell a paid ticket that is
- *  closed (billed) from one paid with no invoice yet. */
-export const ticketsWithLiveBill = async (ticketKeys: readonly string[]): Promise<Set<string>> => {
+/** Which of these tickets are billed — the same rule as ticketIsBilled, for
+ *  several at once. Used to tell a paid ticket that is closed (billed) from
+ *  one paid with no invoice yet. */
+export const ticketsBilled = async (ticketKeys: readonly string[]): Promise<Set<string>> => {
   if (!ticketKeys.length) return new Set();
   const { data, error } = await getClient()
     .from('invoices')
     .select('ticket_key')
     .in('ticket_key', [...ticketKeys])
     .in('doc_type', ['invoice_receipt', 'tax_invoice'])
-    .eq('status', 'issued');
+    .in('status', [...BILLED]);
   if (error) throw error;
   return new Set((data ?? []).map((r) => r.ticket_key as string));
 };

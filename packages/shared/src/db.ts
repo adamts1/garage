@@ -569,6 +569,8 @@ const rowToTicket = (r: any): Ticket => ({
   doc: r.doc ?? undefined,
   reference: r.reference ?? undefined,
   boardHidden: r.board_hidden ?? undefined,
+  /* Kept apart from null: undefined means the column is not there yet. */
+  restoredAt: r.restored_at === undefined ? undefined : r.restored_at,
   finalPrice: r.final_price === undefined ? undefined : r.final_price == null ? null : Number(r.final_price),
   cancelledAt: r.cancelled_at ?? null,
   cancelReason: r.cancel_reason ?? null,
@@ -653,6 +655,9 @@ const ticketToRow = (t: Ticket) => ({
   /* Only when known: sent unconditionally, it would turn every save into an
      error against a database the migration has not reached yet. */
   ...(t.boardHidden !== undefined && { board_hidden: t.boardHidden }),
+  /* The same. Sent back as read, it changes nothing; set, the database stamps
+     its own clock over it (tickets_stamp_restored_at) - see restoreToBoard. */
+  ...(t.restoredAt !== undefined && { restored_at: t.restoredAt }),
   /* The same, and also: only an admin may change it (tickets_final_price_guard),
      so a member's save carries back exactly what it read. */
   ...(t.finalPrice !== undefined && { final_price: t.finalPrice }),
@@ -741,6 +746,24 @@ export const legacyVisits = async (
   return (data ?? []).map((r) => ({ carId: r.car_id ?? null, customerId: r.customer_id ?? null, at: r.created_at }));
 };
 
+/* A plate as typed, matched against a plate as stored, whatever punctuation
+   either one has.
+
+   The imports keep a plate the way the old system wrote it - "83-406-64" - and
+   the search compared that against the typed plate with its hyphens taken out:
+   "8340664" is not inside "83-406-64", so a car could not be found by its own
+   plate, typed either way. The stored column cannot be normalised without a
+   migration over every imported card, so the pattern bends instead: the typed
+   letters and digits, in order, with anything that is not one allowed between
+   them. A part of a plate ("406-64", "40664") finds it as well.
+
+   A regex (PostgREST's imatch, Postgres' ~*), built only from [0-9a-z] and
+   Hebrew letters, so nothing typed can reach it as syntax. */
+export const plateFilter = (query: string): string[] => {
+  const key = query.toLowerCase().replace(/[^0-9a-zא-ת]/g, '');
+  return key ? [`plate.imatch.${key.split('').join('[^0-9a-zא-ת]*')}`] : [];
+};
+
 /** One page of the imported cards, newest first, searched by number, title,
  *  plate or customer — the archive's "previous system" tab. */
 export const searchLegacyTickets = async (
@@ -753,10 +776,9 @@ export const searchLegacyTickets = async (
     .from('tickets').select(LEGACY_HEADER, { count: 'exact' })
     .not('legacy_source', 'is', null);
   if (q) {
-    const plate = q.toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, '');
     req = req.or([
       `key.ilike.*${q}*`, `title.ilike.*${q}*`, `customer_name.ilike.*${q}*`, `phone.ilike.*${q}*`,
-      ...(plate ? [`plate.ilike.*${plate}*`] : []),
+      ...plateFilter(q),
     ].join(','));
   }
   const { data, error, count } = await req

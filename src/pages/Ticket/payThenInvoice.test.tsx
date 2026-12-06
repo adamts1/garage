@@ -312,7 +312,7 @@ describe('the save underneath the close', () => {
 describe('closing with an open balance', () => {
   it('issues a tax invoice, not an invoice-receipt', async () => {
     await renderPage();
-    await closeAndCharge('חיוב פתוח');
+    await closeAndCharge('הפק חשבונית מס');
 
     expect(issueInvoice).toHaveBeenCalledTimes(1);
     expect(issueInvoice).toHaveBeenCalledWith('GAR-7', 'tax_invoice');
@@ -320,7 +320,7 @@ describe('closing with an open balance', () => {
 
   it('reports the close and the document it produced', async () => {
     const store = await renderPage();
-    await closeAndCharge('חיוב פתוח');
+    await closeAndCharge('הפק חשבונית מס');
 
     expect(toasts(store)).toContain('ticket.closedWithBalance');
     expect(toasts(store)).toContain('invoiceIssue.issued');
@@ -331,7 +331,7 @@ describe('closing with an open balance', () => {
   it('says so in its own words when the garage has no invoicing connected', async () => {
     invoicingActive.mockResolvedValue(false);
     const store = await renderPage();
-    await closeAndCharge('חיוב פתוח');
+    await closeAndCharge('הפק חשבונית מס');
 
     expect(issueInvoice).not.toHaveBeenCalled();
     expect(toasts(store)).toContain('ticket.closedNoInvoicing');
@@ -357,10 +357,10 @@ describe('a ticket that already carries an open tax invoice', () => {
 
     await act(async () => { screen.getByText('גבה תשלום').click(); });
 
-    /* The collect dialog, not step 1 of the drawer. "חיוב פתוח" is the drawer's
+    /* The collect dialog, not step 1 of the drawer. "הפק חשבונית מס" is the drawer's
        own method — the page carries no other copy of it. */
     expect(screen.queryByText('רישום תשלום')).not.toBeNull();
-    expect(screen.queryByText('חיוב פתוח')).toBeNull();
+    expect(screen.queryByText('הפק חשבונית מס')).toBeNull();
   });
 
   it('never asks the provider to bill the ticket a second time', async () => {
