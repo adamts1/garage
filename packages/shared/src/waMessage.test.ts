@@ -6,7 +6,7 @@ vi.mock('./auth', async (importActual) => ({
   garageName: () => 'מוסך הצפון',
 }));
 
-const { WA_PHOTO_LIMIT, waMessage: sent, waNumber } = await import('./waMessage');
+const { WA_PHOTO_LIMIT, waLink, waMessage: sent, waNumber } = await import('./waMessage');
 
 const RLM = '\u200F';
 /** The message as the customer reads it: the direction marks are invisible, so
@@ -320,5 +320,20 @@ describe('waMessage — right to left', () => {
   it('keeps a star in a name from breaking the bold', () => {
     const t = waMessage({ ticket: ticket({ works: [work('ניקוי *פנימי*', 100)] }), closed: false, total: 0 });
     expect(t).toContain('• *ניקוי פנימי* - ₪100.00');
+  });
+});
+
+describe('waLink', () => {
+  /* wa.me's redirect turns 🚗 and 💰 into black diamonds; the link must not go
+     through it. */
+  it('goes straight to api.whatsapp.com, not through wa.me', () => {
+    const url = new URL(waLink('972501234567', 'x'));
+    expect(url.origin + url.pathname).toBe('https://api.whatsapp.com/send');
+    expect(url.searchParams.get('phone')).toBe('972501234567');
+  });
+
+  it('carries the emoji and the direction marks whole', () => {
+    const text = '\u200F💰 *סה״כ לתשלום: ₪1,180.00*\n🚗 & ?';
+    expect(new URL(waLink('972501234567', text)).searchParams.get('text')).toBe(text);
   });
 });

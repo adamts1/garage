@@ -17,7 +17,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  isCancelled, listWorkers, PRINT_PAGE_PX, ticketHasLiveBill, waMessage, waNumber, workOrderHtml, worksSummary,
+  isCancelled, listWorkers, PRINT_PAGE_PX, ticketHasLiveBill, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
@@ -203,7 +203,7 @@ export default function TicketEditor({
       total: works.length ? sum.total : draft.amount,
       photos: photos.photos,
     });
-    Linking.openURL(`https://wa.me/${number}?text=${encodeURIComponent(text)}`).catch(() =>
+    Linking.openURL(waLink(number, text)).catch(() =>
       Alert.alert(t('common.error'), t('ticket.whatsapp.openFailed')),
     );
   };

@@ -25,7 +25,7 @@ import { money } from './money';
 import { OTHER_PAY_METHOD, payMethod, payMethodHe } from './payment';
 import type { Ticket } from './types';
 
-/** 050-1234567 → 972501234567. wa.me wants digits only, with a country code. */
+/** 050-1234567 → 972501234567. WhatsApp wants digits only, with a country code. */
 export const waNumber = (phone?: string | null): string | null => {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, '');
@@ -34,7 +34,18 @@ export const waNumber = (phone?: string | null): string | null => {
   return '972' + digits.replace(/^0/, '');
 };
 
-/* wa.me carries text only — there is no attachment parameter — so photos travel
+/* The link that opens WhatsApp with the message typed in.
+
+   Not wa.me. Its redirect to api.whatsapp.com re-encodes the text and turns
+   every emoji outside the basic plane - 🚗, 💰, 🔧, 📷 - into U+FFFD, the black
+   diamond with a question mark, while letters and the RLM marks pass. Going to
+   api.whatsapp.com directly skips the redirect and the emoji arrive whole. It
+   is registered as an app link for WhatsApp and WhatsApp Business on iOS and
+   Android, so the phone still opens the app rather than a web page. */
+export const waLink = (number: string, text: string): string =>
+  `https://api.whatsapp.com/send?phone=${number}&text=${encodeURIComponent(text)}`;
+
+/* WhatsApp carries text only — there is no attachment parameter — so photos travel
    as links.
 
    Which link matters. `photo.url` is the signed URL the app renders from: about
