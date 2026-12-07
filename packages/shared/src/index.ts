@@ -38,4 +38,8 @@ export * from './invoiceScan';
 export * from './bookkeeping';
 export * from './driveBackup';
 export * from './cardPayments';
+export * from './jerusalemTime';
+export * from './appointments';
+export * from './schedule';
+export * from './appointmentMessage';
 export { setSupabaseClient, getClient } from './client';
