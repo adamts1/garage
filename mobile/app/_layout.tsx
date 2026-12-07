@@ -62,10 +62,15 @@ export default function RootLayout() {
             <Stack.Screen name="ticket/[key]" options={{ headerShown: false }} />
             <Stack.Screen name="new" options={{ headerShown: false }} />
             <Stack.Screen name="scan-invoice" options={{ headerShown: false }} />
-            <Stack.Screen name="expenses/index" options={{ headerShown: false }} />
-            <Stack.Screen name="expenses/[id]" options={{ headerShown: false }} />
             {/**
-              * The car history uses the bar of the stack.
+              * The expense screens keep the bar of the stack.
+              * Thus the bar stays in its place when a screen opens, and only its title changes.
+              * The screen of one expense sets its own title and buttons.
+              */}
+            <Stack.Screen name="expenses/index" options={{ title: t('expenses.title') }} />
+            <Stack.Screen name="expenses/[id]" options={{ title: t('expenses.title') }} />
+            {/**
+              * The car history uses the bar of the stack too.
               * The screen of one car sets the plate as its title.
               */}
             <Stack.Screen name="history/index" options={{ title: t('history.title') }} />
