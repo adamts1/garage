@@ -42,4 +42,5 @@ export * from './jerusalemTime';
 export * from './appointments';
 export * from './schedule';
 export * from './appointmentMessage';
+export * from './appointmentForm';
 export { setSupabaseClient, getClient } from './client';

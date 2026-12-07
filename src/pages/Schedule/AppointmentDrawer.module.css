@@ -1,0 +1,166 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.durationRow {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  align-items: end;
+  gap: 12px;
+}
+
+/* ---------- one-press choices ---------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.chip {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--primary);
+}
+.chipOn {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--sand);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.choices > span {
+  flex-basis: 100%;
+  color: var(--muted-d);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---------- the search for a customer on file ---------- */
+
+.searchWrap {
+  position: relative;
+}
+
+.search {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 15.5px;
+  text-align: right;
+}
+.search:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.suggestions {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.suggestions button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+.suggestions button:hover {
+  background: var(--surface-2);
+}
+.suggestions b {
+  font-size: 15.5px;
+}
+.suggestions span {
+  color: var(--ink);
+  font-size: 14px;
+}
+.suggestEmpty {
+  padding: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* ---------- the overlap warning ---------- */
+
+.warning {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: var(--warn-soft);
+  font-size: 14.5px;
+}
+
+/* ---------- the state of a saved appointment ---------- */
+
+.statusPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+}
+
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

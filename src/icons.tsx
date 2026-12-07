@@ -105,6 +105,13 @@ export const IconClock = () => (
   </svg>
 );
 
+export const IconCalendar = () => (
+  <svg {...base}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+
 export const IconChat = () => (
   <svg {...base}>
     <path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" />
