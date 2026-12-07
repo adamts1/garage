@@ -110,6 +110,18 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
       },
     },
     {
+      key: 'recentTickets',
+      header: 'console.garages.recentTickets',
+      sortValue: (g) => g.ticketsOpenedLast7Days ?? -1,
+      render: (g) => {
+        if (g.ticketsOpenedLast7Days === null) {
+          return <span className={styles.muted}>{t('console.common.unknown')}</span>;
+        }
+
+        return <span dir="ltr">{g.ticketsOpenedLast7Days}</span>;
+      },
+    },
+    {
       key: 'invoicing',
       header: 'console.services.invoicing',
       render: (g) => (g.invoicing?.credentials
@@ -127,6 +139,7 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
     invoicing: real.filter((g) => g.invoicing?.credentials && g.invoicing.active).length,
     payments: real.filter((g) => g.payments?.credentials && g.payments.active && !g.payments.authFailedAt).length,
     attention: real.filter((g) => garageIssues(g).length > 0).length,
+    recentTickets: real.reduce((sum: number, garage: GarageOverview) => sum + (garage.ticketsOpenedLast7Days ?? 0), 0),
   };
 
   return (
@@ -158,6 +171,7 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
                 sub={tests ? 'console.kpi.plusTests' : undefined} subValues={{ count: tests }} />
               <StatCard label="console.kpi.invoicing" value={`${kpi.invoicing}/${kpi.garages}`} tone="ok" sub="console.kpi.invoicingSub" />
               <StatCard label="console.kpi.payments" value={`${kpi.payments}/${kpi.garages}`} sub="console.kpi.paymentsSub" />
+              <StatCard label="console.kpi.recentTickets" value={String(kpi.recentTickets)} sub="console.kpi.recentTicketsSub" />
               <StatCard label="console.kpi.attention" value={String(kpi.attention)} tone={kpi.attention ? 'attention' : 'plain'} sub="console.kpi.attentionSub" />
             </StatRow>
 

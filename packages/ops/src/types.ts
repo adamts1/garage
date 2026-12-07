@@ -88,6 +88,11 @@ export interface GarageOverview {
   invoicing: InvoicingState | null;
   bookkeeping: BookkeepingState | null;
   payments: PaymentsState | null;
+  /**
+   * The number of work cards that the garage opened in the last 7 days.
+   * The value is null when the environment has no tickets table.
+   */
+  ticketsOpenedLast7Days: number | null;
 }
 
 export interface GaragesReport {

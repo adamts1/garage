@@ -50,6 +50,41 @@ const str = (v: unknown): string | null => (v == null ? null : String(v));
 /** undefined stays undefined: "this environment has no such column". */
 const optStr = (v: unknown): string | null | undefined => (v === undefined ? undefined : str(v));
 
+const RECENT_TICKETS_DAYS = 7;
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The database counts the rows, and no ticket row comes back.
+ * Thus the result is correct also above the row limit of one request.
+ */
+async function countTicketsOpenedSince(db: SupabaseClient, garageId: string, sinceIso: string): Promise<number | null> {
+  const { count, error } = await db
+    .from('tickets')
+    .select('id', { count: 'exact', head: true })
+    .eq('garage_id', garageId)
+    .gte('created_at', sinceIso);
+
+  if (!error) {
+    return count ?? 0;
+  }
+
+  if (MISSING.test(`${error.code} ${error.message}`)) {
+    return null;
+  }
+
+  throw new Error(`tickets: ${error.message}`);
+}
+
+async function countRecentTickets(db: SupabaseClient, garageIds: string[]): Promise<Map<string, number | null>> {
+  const sinceIso: string = new Date(Date.now() - RECENT_TICKETS_DAYS * MILLISECONDS_PER_DAY).toISOString();
+
+  const counts: (number | null)[] = await Promise.all(
+    garageIds.map((garageId) => countTicketsOpenedSince(db, garageId, sinceIso)),
+  );
+
+  return new Map(garageIds.map((garageId, index) => [garageId, counts[index] ?? null]));
+}
+
 export async function listGarages(id: EnvId): Promise<GaragesReport> {
   const { db } = await serviceClient(id);
 
@@ -63,6 +98,11 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
     allUsers(db),
   ]);
   if (garages.missing) throw new Error('אין טבלת garages בסביבה הזו');
+
+  const recentTicketsOf: Map<string, number | null> = await countRecentTickets(
+    db,
+    garages.rows.map((garage) => String(garage.id)),
+  );
 
   const emailOf = new Map(users.map((u) => [u.id, u.email ?? null]));
   const lastSignIn = new Map(users.map((u) => [u.id, u.last_sign_in_at ?? null]));
@@ -121,6 +161,7 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
               updatedAt: String(p.updated_at),
             }
           : null,
+        ticketsOpenedLast7Days: recentTicketsOf.get(String(g.id)) ?? null,
       };
     })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
