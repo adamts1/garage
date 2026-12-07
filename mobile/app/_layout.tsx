@@ -64,6 +64,12 @@ export default function RootLayout() {
             <Stack.Screen name="scan-invoice" options={{ headerShown: false }} />
             <Stack.Screen name="expenses/index" options={{ headerShown: false }} />
             <Stack.Screen name="expenses/[id]" options={{ headerShown: false }} />
+            {/**
+              * The car history uses the bar of the stack.
+              * The screen of one car sets the plate as its title.
+              */}
+            <Stack.Screen name="history/index" options={{ title: t('history.title') }} />
+            <Stack.Screen name="history/[id]" options={{ title: t('history.title') }} />
           </Stack>
           <UserSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
         </TicketsProvider>
