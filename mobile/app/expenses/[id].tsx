@@ -12,7 +12,7 @@ import {
   ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Pressable, ScrollView, Text,
   View, useWindowDimensions,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,7 +23,6 @@ import {
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { C, s } from '../../lib/theme';
 import { Button, Chip, Field } from '../../components/ui';
-import { ExpenseHeader } from '../../components/expenses/ExpenseHeader';
 import { Input, LineCard, parseDate, Row, showDate, SupplierPicker } from '../../components/expenses/formParts';
 
 /** D/M/YYYY of a YYYY-MM-DD date, or a dash. */
@@ -179,7 +178,6 @@ export default function ExpenseRoute() {
   if (expense === undefined) {
     return (
       <View style={s.screen}>
-        <ExpenseHeader title={t('expenses.title')} onBack={() => router.back()} />
         <View style={s.centred}><ActivityIndicator color={C.ink} /></View>
       </View>
     );
@@ -187,7 +185,6 @@ export default function ExpenseRoute() {
   if (expense === null) {
     return (
       <View style={s.screen}>
-        <ExpenseHeader title={t('expenses.title')} onBack={() => router.back()} />
         <View style={s.centred}><Text style={s.h2}>{t('expenses.detail.notFound')}</Text></View>
       </View>
     );
@@ -199,13 +196,29 @@ export default function ExpenseRoute() {
   if (edit) {
     return (
       <View style={s.screen}>
-        <ExpenseHeader
-          title={t('expenses.edit.title')}
-          subtitle={[expense.supplierName, expense.reference].filter(Boolean).join(' · ')}
-          onBack={() => setEdit(null)}
+        {/**
+          * The edit is a state of this screen, not a route of its own.
+          * Thus the back button of the stack and the back gesture are off here.
+          * The button in their place goes back to the details, not to the list.
+          */}
+        <Stack.Screen
+          options={{
+            title: t('expenses.edit.title'),
+            headerBackVisible: false,
+            gestureEnabled: false,
+            headerRight: undefined,
+            headerLeft: () => (
+              <Pressable onPress={() => setEdit(null)} hitSlop={10} accessibilityRole="button">
+                <Text style={{ color: C.onInk, fontSize: 16, fontWeight: '700' }}>{t('common.cancel')}</Text>
+              </Pressable>
+            ),
+          }}
         />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_BEHAVIOR}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+            <Text style={[s.dim, { textAlign: 'right' }]} numberOfLines={1}>
+              {[expense.supplierName, expense.reference].filter(Boolean).join(' · ')}
+            </Text>
             <View style={[s.card, { gap: 12 }]}>
               <Field label={t('expenses.edit.supplier')}>
                 <Pressable onPress={() => setPicking(true)} accessibilityRole="button" style={[s.input, s.rowBetween]}>
@@ -288,18 +301,23 @@ export default function ExpenseRoute() {
 
   return (
     <View style={s.screen}>
-      <ExpenseHeader
-        title={expense.supplierName ?? '—'}
-        subtitle={expense.source === 'scan' ? t('expenses.detail.sourceScan') : t('expenses.detail.sourceManual')}
-        onBack={() => router.back()}
-        action={
-          <Pressable onPress={() => setEdit(toEdit(expense))} accessibilityRole="button"
-            style={{ borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7, marginHorizontal: 6 }}>
-            <Text style={{ color: C.onInk, fontSize: 14, fontWeight: '700' }}>{t('expenses.detail.edit')}</Text>
-          </Pressable>
-        }
+      <Stack.Screen
+        options={{
+          title: expense.supplierName ?? '—',
+          headerBackVisible: true,
+          gestureEnabled: true,
+          headerLeft: undefined,
+          headerRight: () => (
+            <Pressable onPress={() => setEdit(toEdit(expense))} hitSlop={10} accessibilityRole="button">
+              <Text style={{ color: C.onInk, fontSize: 16, fontWeight: '700' }}>{t('expenses.detail.edit')}</Text>
+            </Pressable>
+          ),
+        }}
       />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <Text style={[s.dim, { textAlign: 'right' }]}>
+          {expense.source === 'scan' ? t('expenses.detail.sourceScan') : t('expenses.detail.sourceManual')}
+        </Text>
         {files.length > 0 && (
           <View style={[s.card, { gap: 10 }]}>
             <Text style={s.h2}>{t('expenses.detail.document')}</Text>

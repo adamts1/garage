@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isConfigured } from './supabase';
-import { createTicket, listTickets, subscribeToTickets, updateTicket } from '@garage/shared';
+import { cancelTicket as cancelTicketInDatabase, createTicket, listTickets, subscribeToTickets, updateTicket } from '@garage/shared';
 import type { Ticket } from '@garage/shared';
 
 export function useTickets() {
@@ -87,9 +87,41 @@ export function useTickets() {
     }
   }, [refetch, settleWrite]);
 
-  /* No removeTicket. Nothing on the phone ever called it, and a work order is
-     never deleted now — the database refuses. Cancelling is done on the web,
-     where the invoice that may stand in its way is handled. */
+  /**
+   * A work order is never deleted. The database refuses a delete.
+   * Thus the phone cancels a ticket, as the web does.
+   *
+   * The write is not optimistic, because the database can refuse it.
+   * For example, a ticket with an issued invoice cannot be cancelled.
+   * The function throws the refusal, and the caller shows the reason.
+   */
+  const cancelTicket = useCallback(async (key: string, reason: string): Promise<void> => {
+    writing.current++;
 
-  return { tickets, loading, error, refetch, saveTicket, addTicket };
+    try {
+      const frozenTicket: Ticket = await cancelTicketInDatabase(key, reason);
+      setTickets((previous) => previous.map((ticket) => (ticket.k === key ? frozenTicket : ticket)));
+    } finally {
+      await settleWrite();
+    }
+  }, [settleWrite]);
+
+  /**
+   * Puts a paid ticket back on the board for the rest of the day.
+   * The database stamps the time with its own clock.
+   * Thus we read the list again after the write, and do not paint a local time.
+   * The function throws when the database refuses the write.
+   */
+  const restoreFromArchive = useCallback(async (ticket: Ticket): Promise<void> => {
+    writing.current++;
+
+    try {
+      await updateTicket({ ...ticket, restoredAt: new Date().toISOString(), boardHidden: false }, false);
+      await refetch();
+    } finally {
+      await settleWrite();
+    }
+  }, [refetch, settleWrite]);
+
+  return { tickets, loading, error, refetch, saveTicket, addTicket, cancelTicket, restoreFromArchive };
 }
