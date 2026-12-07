@@ -58,3 +58,20 @@
   }
 }
 
+
+/* The "+2" beside the first plate, when the customer has more cars. */
+.morePlates {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+/* One plate on each line of the tooltip. */
+.plateList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  letter-spacing: 0.02em;
+}

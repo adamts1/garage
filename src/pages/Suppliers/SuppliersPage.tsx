@@ -1,17 +1,22 @@
 import type { Supplier } from '@garage/shared';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { CrudForm } from '../../components/CrudForm';
 import { TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
+import { SearchBar } from '../../components/SearchBar';
 import { CellInput, PagedTable, RowActions, type Column } from '../../components/Table';
 import styles from './SuppliersPage.module.css';
+import { filterSuppliers } from './supplierSearch';
 import { blankSupplier, toDraft, useSuppliers, type SupplierDraft } from './useSuppliers';
 
 export default function SuppliersPage() {
   const { t } = useTranslation();
   const { rows, create, update, remove } = useSuppliers();
+
+  const [query, setQuery] = useState<string>('');
+  const shownRows: Supplier[] = useMemo(() => filterSuppliers(rows, query), [rows, query]);
 
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<SupplierDraft>(blankSupplier);
@@ -138,7 +143,14 @@ export default function SuppliersPage() {
         </CrudForm>
       )}
 
-      <PagedTable columns={columns} rows={rows} rowKey={(s) => s.id} emptyKey="suppliers.empty" />
+      <SearchBar value={query} onChange={setQuery} placeholder="suppliers.searchPlaceholder" />
+
+      <PagedTable
+        columns={columns}
+        rows={shownRows}
+        rowKey={(s) => s.id}
+        emptyKey={query.trim() ? 'suppliers.noMatch' : 'suppliers.empty'}
+      />
     </>
   );
 }
