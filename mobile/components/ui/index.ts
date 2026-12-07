@@ -17,7 +17,7 @@ export { ComboField } from './ComboField';
 export { CreateRow } from './CreateRow';
 export { Field } from './Field';
 export { FormActions } from './FormActions';
-export { CameraIcon, HistoryIcon, MenuIcon, PowerIcon, ReceiptIcon, TrashIcon } from './Icons';
+export { CalendarIcon, CameraIcon, HistoryIcon, MenuIcon, PowerIcon, ReceiptIcon, TrashIcon } from './Icons';
 export { NumberPrompt } from './NumberPrompt';
 export { ReadOnly } from './ReadOnly';
 export { ScrollRow } from './ScrollRow';

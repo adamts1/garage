@@ -128,3 +128,13 @@ export function ReceiptIcon({ color = C.ink }: { color?: string }) {
     </View>
   );
 }
+
+/** A calendar: a page with a thick head and two rows of days. The appointment diary. */
+export function CalendarIcon({ color = C.ink }: { color?: string }) {
+  return (
+    <View style={{ width: 22, height: 22, borderWidth: 2, borderColor: color, borderRadius: 4, borderTopWidth: 6, padding: 2, gap: 2, justifyContent: 'center' }}>
+      <View style={{ height: 2, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ height: 2, width: '60%', backgroundColor: color, borderRadius: 1 }} />
+    </View>
+  );
+}
