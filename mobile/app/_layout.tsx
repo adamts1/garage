@@ -62,7 +62,11 @@ export default function RootLayout() {
             <Stack.Screen name="ticket/[key]" options={{ headerShown: false }} />
             <Stack.Screen name="new" options={{ headerShown: false }} />
             <Stack.Screen name="scan-invoice" options={{ headerShown: false }} />
-            <Stack.Screen name="expenses/index" options={{ headerShown: false }} />
+            {/**
+              * The expenses list keeps the bar of the stack.
+              * Thus the bar stays in its place when the list opens, and only its title changes.
+              */}
+            <Stack.Screen name="expenses/index" options={{ title: t('expenses.title') }} />
             <Stack.Screen name="expenses/[id]" options={{ headerShown: false }} />
           </Stack>
           <UserSheet open={menuOpen} onClose={() => setMenuOpen(false)} />

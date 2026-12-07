@@ -17,13 +17,13 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
+  isArchived, isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
-import { Button } from '../ui';
+import { Button, TextPrompt } from '../ui';
 import { ChecklistTab } from './tabs/ChecklistTab';
 import { DetailsTab } from './tabs/DetailsTab';
 import { NotesTab } from './tabs/NotesTab';
@@ -43,6 +43,24 @@ const isPrintCancelled = (e: unknown): boolean =>
 
 type Tab = 'details' | 'works' | 'photos' | 'history' | 'notes';
 
+/**
+ * The database answers in English when it refuses a cancellation.
+ * This pattern finds the one refusal that the user can fix: an issued invoice.
+ */
+const ISSUED_INVOICE_REFUSAL = /issued invoice/i;
+
+const messageOf = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String(error.message);
+  }
+
+  return String(error);
+};
+
 export default function TicketEditor({
   ticketKey,
   onClose,
@@ -55,7 +73,7 @@ export default function TicketEditor({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { tickets, loading, saveTicket } = useTicketsStore();
+  const { tickets, loading, saveTicket, cancelTicket, restoreFromArchive } = useTicketsStore();
   const photos = useTicketPhotos(ticketKey);
   const workers = useGarageWorkers();
 
@@ -70,6 +88,9 @@ export default function TicketEditor({
      called a different number of times from one render to the next — which is
      not a subtle bug, it is the screen refusing to open. */
   const [printing, setPrinting] = useState(false);
+  const [isAskingCancelReason, setIsAskingCancelReason] = useState<boolean>(false);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [isRestoring, setIsRestoring] = useState<boolean>(false);
   /* Billed on the web: the vehicle, works and parts are frozen from then on.
      Asked once per ticket opened, and again after each save in case the bill
      landed meanwhile. Unknown counts as not billed — the database still has
@@ -136,6 +157,11 @@ export default function TicketEditor({
      prints it, and offers nothing else — touches on the tab content are
      switched off rather than threading a read-only flag through every tab. */
   const cancelled = isCancelled(draft);
+  /**
+   * A cancelled ticket is also in the archive, but it stays there for good.
+   * Only a paid ticket can come back.
+   */
+  const isInArchive: boolean = !cancelled && Boolean(ticket && isArchived(ticket));
   const notesCount = [draft.notes, draft.blocked].filter(Boolean).length;
 
   /* The checklist is a prefix: the schema stores `done` as a count, not a flag
@@ -179,6 +205,72 @@ export default function TicketEditor({
       t(boardHidden ? 'ticket.board.hiddenTitle' : 'ticket.board.shownTitle'),
       boardHidden ? t('ticket.board.hiddenBody') : undefined,
     );
+  };
+
+  /**
+   * A paid ticket goes to the archive on the day after the payment.
+   * This puts it back in the list for the rest of today.
+   * Tomorrow morning the ticket is in the archive again.
+   */
+  const restoreTicket = async (): Promise<void> => {
+    if (!ticket) {
+      return;
+    }
+
+    setIsRestoring(true);
+
+    try {
+      await restoreFromArchive(ticket);
+
+      /**
+       * The stored ticket has a new time stamp from the database.
+       * Thus we drop the draft, and the screen loads the stored ticket again.
+       */
+      setDraft(null);
+      Alert.alert(t('ticket.restore.doneTitle'), t('ticket.restore.doneBody'));
+    } catch (error) {
+      Alert.alert(t('common.error'), t('ticket.restore.failed', { message: messageOf(error) }));
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
+  const cancelWithReason = async (reason: string): Promise<void> => {
+    setIsCancelling(true);
+
+    try {
+      await cancelTicket(ticketKey, reason);
+    } catch (error) {
+      const message: string = messageOf(error);
+      const body: string = ISSUED_INVOICE_REFUSAL.test(message)
+        ? t('ticket.cancel.hasInvoice')
+        : t('ticket.cancel.failed', { message });
+
+      Alert.alert(t('common.error'), body);
+      return;
+    } finally {
+      setIsCancelling(false);
+    }
+
+    /**
+     * A cancelled ticket is frozen, and edits that are not saved cannot go to it.
+     * Thus we drop the draft and leave the screen.
+     */
+    setDraft(null);
+    onClose();
+  };
+
+  /**
+   * A cancellation is final, and the database requires a reason.
+   * Thus the user first writes the reason and then confirms.
+   */
+  const confirmCancel = (reason: string): void => {
+    setIsAskingCancelReason(false);
+
+    Alert.alert(t('ticket.cancel.confirmTitle', { key: ticketKey }), t('ticket.cancel.confirmBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('ticket.cancel.action'), style: 'destructive', onPress: () => void cancelWithReason(reason) },
+    ]);
   };
 
   const confirmLeave = () => {
@@ -315,7 +407,16 @@ export default function TicketEditor({
           busy={printing}
         />
 
-        {!cancelled && (
+        {isInArchive && (
+          <Button
+            label={t('ticket.restore.action')}
+            onPress={() => void restoreTicket()}
+            variant="outline"
+            busy={isRestoring}
+          />
+        )}
+
+        {!cancelled && !isInArchive && (
           <Button
             label={t(ticket?.boardHidden ? 'ticket.board.show' : 'ticket.board.hide')}
             onPress={toggleBoardHidden}
@@ -351,7 +452,25 @@ export default function TicketEditor({
           )}
           {tab === 'notes' && <NotesTab draft={draft} onSet={set} />}
         </View>
+
+        {!cancelled && (
+          <Button
+            label={t('ticket.cancel.action')}
+            onPress={() => setIsAskingCancelReason(true)}
+            variant="accent"
+            color={C.danger}
+            busy={isCancelling}
+          />
+        )}
       </ScrollView>
+
+      <TextPrompt
+        visible={isAskingCancelReason}
+        title={t('ticket.cancel.title')}
+        subtitle={t('ticket.cancel.reasonHint')}
+        onCancel={() => setIsAskingCancelReason(false)}
+        onSubmit={confirmCancel}
+      />
 
       {!cancelled && (
         <View
