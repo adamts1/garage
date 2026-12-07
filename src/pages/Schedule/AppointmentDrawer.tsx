@@ -6,7 +6,8 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
-import { SelectField, TextAreaField, TextField } from '../../components/Field';
+import { DatePicker } from '../../components/DatePicker';
+import { Field, SelectField, TextAreaField, TextField, type FieldIds } from '../../components/Field';
 import Modal from '../../components/Modal/Modal';
 import { Pill } from '../../components/Pill';
 import { STATUS_LABEL_KEYS, STATUS_TONES } from '../../features/appointments';
@@ -52,20 +53,31 @@ function problemText(state: AppointmentFormState, problem: AppointmentFormProble
 function TimeSection({ state, isReadOnly }: SectionProps) {
   const { t } = useTranslation();
   const { form, setValue } = state;
+  const dayProblem: string | undefined = problemText(state, AppointmentFormProblem.Day, t);
 
   return (
     <>
       <div className={styles.row2}>
-        <TextField
+        <Field
           dense
-          type="date"
           label="appointments.fields.day"
           required
           disabled={isReadOnly}
-          value={form.day}
-          error={problemText(state, AppointmentFormProblem.Day, t)}
-          onChange={(event): void => setValue('day', event.target.value)}
-        />
+          error={dayProblem}
+        >
+          {(field: FieldIds) => (
+            <DatePicker
+              id={field.id}
+              value={form.day}
+              label={t('appointments.fields.day')}
+              disabled={isReadOnly}
+              isInvalid={dayProblem !== undefined}
+              describedBy={field.controlProps['aria-describedby']}
+              isFullWidth
+              onChange={(day: string): void => setValue('day', day)}
+            />
+          )}
+        </Field>
         <TextField
           dense
           type="time"

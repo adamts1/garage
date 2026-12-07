@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
+import { DatePicker } from '../../components/DatePicker';
 import { PageHeader } from '../../components/PageHeader';
 import { WEEKDAY_KEYS, useAppointments } from '../../features/appointments';
 import { ChevronSide, IconChevron } from '../../icons';
@@ -191,16 +192,10 @@ export default function SchedulePage({ workers, onOpenTicket }: SchedulePageProp
 
         <b className={styles.rangeLabel}>{rangeLabel}</b>
 
-        <input
-          type="date"
-          className={styles.jump}
-          aria-label={t('appointments.nav.jump')}
+        <DatePicker
           value={day}
-          onChange={(event): void => {
-            if (isDay(event.target.value)) {
-              patchParams({ [DAY_PARAM]: event.target.value });
-            }
-          }}
+          label={t('appointments.nav.jump')}
+          onChange={(picked: string): void => patchParams({ [DAY_PARAM]: picked })}
         />
 
         <div className={styles.spacer} />

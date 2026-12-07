@@ -75,15 +75,6 @@
   color: var(--ink);
 }
 
-.jump {
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  font: inherit;
-  font-size: 14.5px;
-}
-
 .cancelledToggle {
   display: inline-flex;
   align-items: center;

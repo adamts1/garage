@@ -151,6 +151,23 @@ export function weekDays(day: string): string[] {
   return Array.from({ length: DAYS_IN_WEEK }, (_unused: unknown, index: number): string => shiftDay(sunday, index));
 }
 
+/**
+ * The weeks that hold a month (YYYY-MM), each as seven days from Sunday.
+ * The first week and the last week can hold days of the months next to it,
+ * so a calendar draws full rows.
+ */
+export function monthWeeks(month: string): string[][] {
+  const weeks: string[][] = [];
+  let sunday: string = weekStart(`${month}-01`);
+
+  while (weeks.length === 0 || sunday.startsWith(month)) {
+    weeks.push(weekDays(sunday));
+    sunday = shiftDay(sunday, DAYS_IN_WEEK);
+  }
+
+  return weeks;
+}
+
 /** The day in Israel now. */
 export function todayInJerusalem(now: Date = new Date()): string {
   return toJerusalem(now).day;

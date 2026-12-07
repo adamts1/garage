@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   JERUSALEM_TIME_ZONE, dayLabel, daysRange, fromJerusalem, isDay, isTime, jerusalemOffsetMinutes,
-  minutesOfTime, shiftDay, shortDayLabel, timeOfMinutes, toJerusalem, todayInJerusalem, weekDays,
-  weekStart, weekdayOf,
+  minutesOfTime, monthWeeks, shiftDay, shortDayLabel, timeOfMinutes, toJerusalem, todayInJerusalem,
+  weekDays, weekStart, weekdayOf,
 } from './jerusalemTime';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -121,6 +121,29 @@ describe('days and weeks', () => {
 
   it('takes today from the clock of Israel and not from UTC', () => {
     expect(todayInJerusalem(new Date('2026-12-08T22:30:00Z'))).toBe('2026-12-09');
+  });
+});
+
+describe('the weeks of a month', () => {
+  it('gives the weeks of a month as full rows from Sunday', () => {
+    const weeks: string[][] = monthWeeks('2026-12');
+
+    expect(weeks).toHaveLength(5);
+    expect(weeks[0]).toEqual([
+      '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05',
+    ]);
+    expect(weeks[4][6]).toBe('2027-01-02');
+  });
+
+  it('gives four rows for a February that starts on Sunday, and six for a long month that starts late', () => {
+    expect(monthWeeks('2026-02')).toHaveLength(4);
+    expect(monthWeeks('2026-08')).toHaveLength(6);
+  });
+
+  it('does not add a row when the month ends on Saturday', () => {
+    const weeks: string[][] = monthWeeks('2026-10');
+
+    expect(weeks[weeks.length - 1][6]).toBe('2026-10-31');
   });
 });
 

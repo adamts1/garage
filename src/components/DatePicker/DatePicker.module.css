@@ -1,0 +1,157 @@
+/* A day field with a calendar of its own, in the language of the app. */
+
+.wrap {
+  position: relative;
+  display: inline-flex;
+}
+.fullWidth {
+  display: flex;
+  width: 100%;
+}
+
+/* The button looks like the other controls of a form. */
+.trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  border-color: var(--primary);
+}
+.trigger:disabled {
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: not-allowed;
+}
+.trigger.invalid {
+  border-color: var(--danger);
+}
+.trigger svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-d);
+}
+
+.popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  width: 286px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.head b {
+  color: var(--navy);
+  font-size: 16px;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--navy);
+  cursor: pointer;
+}
+.arrow:hover {
+  background: var(--surface-2);
+}
+.arrow svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Seven columns. The page is right to left, so the first column, Sunday, is on the right. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.weekday {
+  padding: 4px 0;
+  color: var(--muted-d);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.day {
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.day:hover {
+  background: var(--surface-2);
+}
+/* A day of the month before or after. It can be picked, so it is pale and not hidden. */
+.outside {
+  color: var(--muted-d);
+  opacity: 0.55;
+}
+.today {
+  border-color: var(--navy);
+  font-weight: 800;
+}
+.picked,
+.picked:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--sand);
+  opacity: 1;
+  font-weight: 800;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.todayButton {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--navy);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.todayButton:hover {
+  background: var(--primary-soft);
+}
