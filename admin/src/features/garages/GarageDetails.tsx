@@ -53,6 +53,9 @@ export function GarageDetails({ garage: g, env, onChanged, onClose }: {
       <div className={styles.meta}>
         <EnvName env={env} />
         <span>{t('console.garages.createdOn', { date: formatDate(g.createdAt) })}</span>
+        {g.ticketsOpenedLast7Days !== null && (
+          <span>{t('console.garages.recentTicketsCount', { count: g.ticketsOpenedLast7Days })}</span>
+        )}
         <CopyValue value={g.id} />
       </div>
 

@@ -94,7 +94,9 @@
       "noLetterhead": "לא הוגדר. מה שמודפס בראש כרטיס העבודה.",
       "invoicingHowTo": "לא מחובר. מחברים עם npm run connect-billing",
       "paymentsHowTo": "לא מחובר. מחברים עם npm run connect-payments",
-      "id": "מזהה"
+      "id": "מזהה",
+      "recentTickets": "כרטיסים ב-7 ימים",
+      "recentTicketsCount": "{{count}} כרטיסי עבודה נפתחו ב-7 הימים האחרונים"
     },
     "invoicing": {
       "provider": "ספק",
@@ -325,6 +327,8 @@
       "invoicingSub": "פרטי התחברות שמורים וההפקה פעילה",
       "payments": "סולקים באשראי",
       "paymentsSub": "ספק סליקה מחובר ופעיל",
+      "recentTickets": "כרטיסים ב-7 ימים",
+      "recentTicketsSub": "כרטיסי עבודה שנפתחו בכל המוסכים",
       "attention": "דורשים טיפול",
       "attentionSub": "מוסכים עם לפחות דבר אחד לתקן"
     },

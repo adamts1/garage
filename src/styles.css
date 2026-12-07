@@ -1631,6 +1631,14 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
 .bkx-hint { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-d); font-size: 14px; }
 .bkx-hint svg { width: 18px; height: 18px; }
 
+/* The facts of the Drive backup: a label and its value on each row. */
+.drv-facts {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px;
+  margin: 0; font-size: 15px;
+}
+.drv-facts dt { color: var(--muted-d); font-weight: 600; }
+.drv-facts dd { margin: 0; text-align: start; overflow-wrap: anywhere; }
+
 /* history */
 .bkx-recipient {
   margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
