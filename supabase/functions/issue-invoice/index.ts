@@ -740,9 +740,11 @@ Deno.serve(async (req) => {
         customer_id_number: (body.customer_id_number as string) || null,
         customer_address: (body.customer_address as string) || null,
         customer_phone: (body.customer_phone as string) || null,
-        /* The plate is optional here so a client from before 2026-11-11 still
-           issues; the dialog is what requires it. The car's name came on
-           2026-11-15 and is optional everywhere. */
+        /**
+         * A counter sale does not always have a car.
+         * Thus the plate and the car name are optional.
+         * If the client sends them, the document keeps them.
+         */
         vehicle_plate: (body.vehicle_plate as string) || null,
         vehicle_car: (body.vehicle_car as string) || null,
         pay_method: docType === 'invoice_receipt' ? (body.pay_method as string | null) ?? null : null,

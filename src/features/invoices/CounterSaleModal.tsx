@@ -253,7 +253,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
      with כולל מע״מ — the typed total brought back to pre-VAT and spread. */
   const billed = inclVat ? inclVatLines(typedLines) : null;
   const subtotal = billed ? billed.subtotal : round2(typedLines.reduce((s, l) => s + l.qty * l.unit_price, 0));
-  const canIssue = Boolean(customerName.trim()) && Boolean(plate.trim()) && priced.length > 0 && subtotal > 0 && !missingQty;
+  const canIssue = Boolean(customerName.trim()) && priced.length > 0 && subtotal > 0 && !missingQty;
 
   /* The dialog issues the document itself and closes only once it exists.
      Issuing is a round trip to the provider that can take seconds: until it
@@ -282,7 +282,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
         customerIdNumber: sale.customerIdNumber || null,
         customerPhone: sale.customerPhone || null,
         customerAddress: sale.customerAddress || null,
-        vehiclePlate: sale.plate,
+        vehiclePlate: sale.plate || null,
         vehicleCar: sale.car || null,
         docType: sale.docType,
         payMethod: sale.payMethod,
@@ -351,7 +351,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
       lines: sale.lines.map((l) => ({ ...l, line_total: Math.round(l.qty * l.unit_price * 100) / 100 })),
       subtotal, vatRate: VAT, vat, total: Math.round((subtotal + vat) * 100) / 100,
       payMethod: sale.payMethod, payReference: null, payments: null,
-      vehicle: sale.plate ? { plate: sale.plate, car: sale.car || null, km: null, openedAt: null, closedAt: null } : null,
+      vehicle: sale.plate || sale.car ? { plate: sale.plate || null, car: sale.car || null, km: null, openedAt: null, closedAt: null } : null,
       status: 'issued', cancelledBy: null, creditsInvoiceId: null, paysInvoiceId: null, createdAt: now,
     } as Invoice, { draft: true }));
   };
@@ -429,7 +429,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
             <div className={styles.grid3}>
               <Field label={t('counterSale.fields.plate')}>
                 <div className={styles.lookup}>
-                  <input className="input" dir="ltr" required {...lookup('plate', plate, setPlate)} />
+                  <input className="input" dir="ltr" {...lookup('plate', plate, setPlate)} />
                   {suggestions('plate')}
                 </div>
               </Field>
