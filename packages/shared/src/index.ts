@@ -36,5 +36,6 @@ export * from './invoices';
 export * from './expenses';
 export * from './invoiceScan';
 export * from './bookkeeping';
+export * from './driveBackup';
 export * from './cardPayments';
 export { setSupabaseClient, getClient } from './client';

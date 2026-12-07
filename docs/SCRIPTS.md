@@ -153,7 +153,13 @@ npm run functions:push:prod issue-invoice     # ייצור
 ```bash
 npm run resend-key           # מפתח Resend → בדיקות
 npm run resend-key:prod      # מפתח Resend → ייצור
+npm run drive-backup-keys        # מפתחות הגיבוי לגוגל דרייב → בדיקות
+npm run drive-backup-keys:prod   # מפתחות הגיבוי לגוגל דרייב → ייצור
 ```
+
+`drive-backup-keys` מבקש את ה־Client ID וה־Client secret של גוגל ואת כתובת
+המייל להתראות, יוצר לבד את סוד התזמון, ושומר גם בסודות הפונקציה וגם בכספת
+המסד. המיגרציה `20261207090000_drive_backup.sql` צריכה להיות על הסביבה קודם.
 
 הסקריפט מבקש את המפתח בלי להציג אותו. לסודות אחרים:
 

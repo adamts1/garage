@@ -48,7 +48,9 @@
     "invoicing": "node --env-file=.env.local scripts/invoicing-switch.mjs",
     "invoicing:prod": "node --env-file=.env.production.local scripts/invoicing-switch.mjs",
     "resend-key": "zsh scripts/set-resend-key.sh poksqsdklnhaumozriqd",
-    "resend-key:prod": "zsh scripts/set-resend-key.sh farpgkljbmlaeiocrore"
+    "resend-key:prod": "zsh scripts/set-resend-key.sh farpgkljbmlaeiocrore",
+    "drive-backup-keys": "zsh scripts/set-drive-backup-keys.sh poksqsdklnhaumozriqd",
+    "drive-backup-keys:prod": "zsh scripts/set-drive-backup-keys.sh farpgkljbmlaeiocrore"
   },
   "dependencies": {
     "@garage/shared": "*",

@@ -392,6 +392,13 @@ verify_jwt = false
 [functions.bookkeeping-ready]
 verify_jwt = false
 
+# Google sends the browser back to this function, and the database schedule
+# calls it each night. They hold no session of ours. The function does its own
+# checks: the JWT of a garage admin, a signed state, or the schedule secret.
+# See the header of supabase/functions/drive-backup/index.ts.
+[functions.drive-backup]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.
