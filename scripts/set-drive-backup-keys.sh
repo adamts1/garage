@@ -27,7 +27,8 @@ case "$ref" in
   poksqsdklnhaumozriqd)
     env=staging
     env_file=.env.local
-    origins="https://garage-staging.netlify.app,http://localhost:5173"
+    # 4173 is the port of the local app (vite.config.ts).
+    origins="https://garage-staging.netlify.app,http://localhost:4173,http://127.0.0.1:4173"
     ;;
   farpgkljbmlaeiocrore)
     env=PRODUCTION
