@@ -38,9 +38,6 @@ create table if not exists public.appointments (
     notes            text,
     worker_id        uuid references public.garage_workers(id) on delete set null,
     status           text not null default 'scheduled',
-    /* The colour of the appointment in the diary, as #rrggbb. Null shows the
-       default colour of the apps. */
-    color            text,
     ticket_id        uuid references public.tickets(id),
     created_by       uuid default auth.uid() references auth.users(id) on delete set null,
     created_at       timestamptz not null default now(),
@@ -53,8 +50,6 @@ create table if not exists public.appointments (
       check (duration_minutes between 5 and 1440),
     constraint appointments_name_present
       check (btrim(customer_name) <> ''),
-    constraint appointments_color_format
-      check (color is null or color ~ '^#[0-9a-f]{6}$'),
     /* A cancellation always has its time. The reason is optional. */
     constraint appointments_cancellation_complete
       check ((status = 'cancelled') = (cancelled_at is not null))
@@ -69,8 +64,6 @@ comment on table public.appointments is
   'The appointment diary of a garage. A row is never deleted, it is cancelled. See 20261207100000_appointments.sql.';
 comment on column public.appointments.status is
   'scheduled (נקבע), arrived (הגיע), no_show (לא הגיע), cancelled (בוטל). The values are AppointmentStatus in packages/shared/src/appointments.ts.';
-comment on column public.appointments.color is
-  'The colour of the appointment in the diary, as #rrggbb. The apps offer APPOINTMENT_COLORS from packages/shared/src/appointments.ts. Null is the default colour.';
 comment on column public.appointments.customer_name is
   'A copy. The appointment can be for a person who is not a customer record yet.';
 comment on column public.appointments.ticket_id is
