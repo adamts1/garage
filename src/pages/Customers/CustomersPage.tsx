@@ -1,4 +1,4 @@
-import { customerKind, type Customer, type Ticket } from '@garage/shared';
+import { customerKind, type Customer, type Ticket, type Vehicle } from '@garage/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { CrudForm } from '../../components/CrudForm';
 import { SelectField, TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
 import { CellInput, CellSelect, RowActions, Table, type Column } from '../../components/Table';
+import { Tooltip } from '../../components/Tooltip';
 import { useLegacyVisits } from '../../lib/useLegacyVisits';
 import { PER_PAGE_OPTIONS } from '../../lib/useServerPage';
 import styles from './CustomersPage.module.css';
@@ -126,22 +127,48 @@ export default function CustomersPage({ tickets }: { tickets: Ticket[] }) {
     {
       key: 'vehicles',
       header: 'customers.fields.vehicles',
-      width: 110,
-      /* The count is the answer most of the time; the panel is for the rest.
-         Disabled at zero rather than hidden, so the column reads as "no cars on
-         file" instead of "this row is different". */
-      render: (c) => {
-        const cars = vehiclesByCustomer.get(c.id) ?? [];
-        const open = openVehicles === c.id;
-        return (
+      width: 190,
+      render: (customer) => {
+        const cars: Vehicle[] = vehiclesByCustomer.get(customer.id) ?? [];
+        const isOpen: boolean = openVehicles === customer.id;
+        const firstCar: Vehicle | undefined = cars[0];
+
+        /**
+         * The button stays in the row also when the customer has no car.
+         * Thus the column tells "no cars on file", and the row keeps its shape.
+         */
+        if (!firstCar) {
+          return <Button size="sm" disabled>{t('common.none')}</Button>;
+        }
+
+        const button: React.ReactNode = (
           <Button
             size="sm"
-            disabled={cars.length === 0}
-            aria-expanded={open}
-            onClick={() => setOpenVehicles(open ? null : c.id)}
+            aria-expanded={isOpen}
+            onClick={() => setOpenVehicles(isOpen ? null : customer.id)}
           >
-            {cars.length ? `${cars.length} ${open ? '▲' : '▼'}` : t('common.none')}
+            <bdi className={styles.plate}>{firstCar.plate}</bdi>
+            {cars.length > 1 && (
+              <span className={styles.morePlates}>{t('customers.morePlates', { count: cars.length - 1 })}</span>
+            )}
+            {isOpen ? '▲' : '▼'}
           </Button>
+        );
+
+        if (cars.length === 1) {
+          return button;
+        }
+
+        return (
+          <Tooltip
+            content={(
+              <span className={styles.plateList}>
+                {cars.map((car) => <bdi key={car.id}>{car.plate}</bdi>)}
+              </span>
+            )}
+          >
+            {button}
+          </Tooltip>
         );
       },
     },
