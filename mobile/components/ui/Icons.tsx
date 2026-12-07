@@ -108,6 +108,16 @@ export function CameraIcon({ color = C.ink }: { color?: string }) {
   );
 }
 
+/** A clock: a circle with two hands. The car history screen. */
+export function HistoryIcon({ color = C.ink }: { color?: string }) {
+  return (
+    <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color }}>
+      <View style={{ position: 'absolute', left: 8, top: 3, width: 2, height: 7, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 8, top: 8, width: 6, height: 2, borderRadius: 1, backgroundColor: color }} />
+    </View>
+  );
+}
+
 /** A receipt — a page with a torn foot and two lines. The expenses screen. */
 export function ReceiptIcon({ color = C.ink }: { color?: string }) {
   return (
