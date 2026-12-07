@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { PageHeader } from '../../components/PageHeader';
 import { WEEKDAY_KEYS, useAppointments } from '../../features/appointments';
+import { ChevronSide, IconChevron } from '../../icons';
 import AppointmentDrawer from './AppointmentDrawer';
 import DayGrid from './DayGrid';
 import styles from './SchedulePage.module.css';
@@ -165,14 +166,17 @@ export default function SchedulePage({ workers, onOpenTicket }: SchedulePageProp
         </div>
 
         <div className={styles.pager}>
-          {/* The page is right to left. Thus the arrow to the right goes back in time. */}
+          {/**
+            * The page is right to left. Thus the button on the right goes back in time,
+            * and its arrow points to the right.
+            */}
           <button
             type="button"
             className={styles.arrow}
             aria-label={t(view === ScheduleView.Week ? 'appointments.nav.previousWeek' : 'appointments.nav.previousDay')}
             onClick={(): void => patchParams({ [DAY_PARAM]: shiftDay(day, -step) })}
           >
-            ›
+            <IconChevron side={ChevronSide.Right} />
           </button>
           <Button onClick={(): void => patchParams({ [DAY_PARAM]: today })}>{t('appointments.nav.today')}</Button>
           <button
@@ -181,7 +185,7 @@ export default function SchedulePage({ workers, onOpenTicket }: SchedulePageProp
             aria-label={t(view === ScheduleView.Week ? 'appointments.nav.nextWeek' : 'appointments.nav.nextDay')}
             onClick={(): void => patchParams({ [DAY_PARAM]: shiftDay(day, step) })}
           >
-            ‹
+            <IconChevron side={ChevronSide.Left} />
           </button>
         </div>
 

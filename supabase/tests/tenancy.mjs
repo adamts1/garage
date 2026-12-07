@@ -1496,6 +1496,20 @@ check('an appointment cannot be created cancelled', bornCancelled.status >= 400,
 const memberDelete = await rest(`appointments?id=eq.${appointment?.id}`, a.token, { method: 'DELETE' });
 check('a member cannot delete an appointment', memberDelete.status >= 400, `got ${memberDelete.status}`);
 
+const badColor = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ color: 'white' }),
+});
+check('an appointment refuses a colour that is not #rrggbb', badColor.status >= 400, `got ${badColor.status}`);
+
+const goodColor = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  headers: representation,
+  body: JSON.stringify({ color: '#4f7a5b' }),
+});
+check('A can give an appointment a colour',
+  goodColor.status === 200 && (await goodColor.json())[0]?.color === '#4f7a5b', `got ${goodColor.status}`);
+
 const serviceDelete = await admin(`/rest/v1/appointments?id=eq.${appointment?.id}`, { method: 'DELETE' });
 check('the service role cannot delete an appointment either', serviceDelete.status >= 400, `got ${serviceDelete.status}`);
 

@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  DEFAULT_APPOINTMENT_COLOR,
   AppointmentStatus, cancelAppointment, createAppointment, draftToRow, linkAppointmentToTicket,
   listAppointments, rowToAppointment, setAppointmentStatus, updateAppointment, type AppointmentDraft,
 } from './appointments';
@@ -34,6 +35,7 @@ const savedRow: Row = {
   notes: null,
   worker_id: 'w1',
   status: 'arrived',
+  color: '#4f7a5b',
   ticket_id: 't1',
   tickets: { key: 'GAR-7' },
   created_at: '2026-12-01T10:00:00+00:00',
@@ -87,6 +89,7 @@ const draft: AppointmentDraft = {
   description: '',
   notes: null,
   workerId: null,
+  color: '#8d5b4c',
 };
 
 describe('reading a row', () => {
@@ -104,6 +107,7 @@ describe('reading a row', () => {
       notes: null,
       workerId: 'w1',
       status: AppointmentStatus.Arrived,
+      color: '#4f7a5b',
       ticketId: 't1',
       ticketKey: 'GAR-7',
       createdAt: '2026-12-01T10:00:00+00:00',
@@ -114,6 +118,11 @@ describe('reading a row', () => {
 
   it('has no ticket key when no ticket is linked', () => {
     expect(rowToAppointment({ ...savedRow, ticket_id: null, tickets: null }).ticketKey).toBeNull();
+  });
+
+  it('shows the default colour for a row with no colour or with a value that is not a colour', () => {
+    expect(rowToAppointment({ ...savedRow, color: null }).color).toBe(DEFAULT_APPOINTMENT_COLOR);
+    expect(rowToAppointment({ ...savedRow, color: 'white' }).color).toBe(DEFAULT_APPOINTMENT_COLOR);
   });
 
   it('shows a status that it does not know as scheduled', () => {
@@ -134,6 +143,7 @@ describe('writing a row', () => {
       description: null,
       notes: null,
       worker_id: null,
+      color: '#8d5b4c',
     });
   });
 

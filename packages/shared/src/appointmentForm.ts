@@ -7,7 +7,7 @@
  */
 
 import {
-  DEFAULT_APPOINTMENT_MINUTES, MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES,
+  DEFAULT_APPOINTMENT_COLOR, DEFAULT_APPOINTMENT_MINUTES, MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES,
   type Appointment, type AppointmentDraft,
 } from './appointments';
 import {
@@ -34,6 +34,8 @@ export interface AppointmentFormValues {
   notes: string;
   /** The id of the worker. Null when nobody is assigned. */
   workerId: string | null;
+  /** The colour of the appointment in the diary, as #rrggbb. */
+  color: string;
 }
 
 /**
@@ -61,6 +63,7 @@ export function newAppointmentForm(day: string, time: string): AppointmentFormVa
     description: '',
     notes: '',
     workerId: null,
+    color: DEFAULT_APPOINTMENT_COLOR,
   };
 }
 
@@ -80,6 +83,7 @@ export function appointmentToForm(appointment: Appointment): AppointmentFormValu
     description: appointment.description ?? '',
     notes: appointment.notes ?? '',
     workerId: appointment.workerId,
+    color: appointment.color,
   };
 }
 
@@ -158,6 +162,7 @@ export function formToDraft(form: AppointmentFormValues): AppointmentDraft {
     description: form.description.trim() || null,
     notes: form.notes.trim() || null,
     workerId: form.workerId,
+    color: form.color,
   };
 }
 

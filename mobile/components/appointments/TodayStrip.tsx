@@ -53,6 +53,7 @@ export function TodayStrip() {
               backgroundColor: STATUS_COLORS[appointment.status].background,
             }}
           >
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: appointment.color }} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: C.ink }}>{toJerusalem(appointment.startsAt).time}</Text>
             <Text style={{ fontSize: 12, fontWeight: '600', color: C.ink }} numberOfLines={1}>{appointment.customerName}</Text>
           </Pressable>

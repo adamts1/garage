@@ -1,5 +1,5 @@
 import {
-  APPOINTMENT_DURATIONS, AppointmentFormProblem, AppointmentStatus, appointmentReminder, assignableWorkers,
+  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, AppointmentStatus, appointmentReminder, assignableWorkers,
   garageLetterhead, garageName, toJerusalem, waLink, waNumber,
   type Appointment, type CustomerWithVehicles, type PlateOwner, type Vehicle, type Worker,
 } from '@garage/shared';
@@ -228,6 +228,36 @@ function CustomerSection({ state, isReadOnly }: SectionProps) {
   );
 }
 
+/**
+ * The colour of the appointment in the diary, as squares to press.
+ * A person picks a look and not a code, so the squares have no text.
+ */
+function ColorSection({ state, isReadOnly }: SectionProps) {
+  const { t } = useTranslation();
+  const { form, setValue } = state;
+
+  return (
+    <div className={styles.colorField}>
+      <span className={styles.colorLabel}>{t('appointments.fields.color')}</span>
+      <div className={styles.colors} role="radiogroup" aria-label={t('appointments.fields.color')}>
+        {APPOINTMENT_COLORS.map((color: string) => (
+          <button
+            key={color}
+            type="button"
+            role="radio"
+            aria-checked={color === form.color}
+            aria-label={color}
+            disabled={isReadOnly}
+            className={`${styles.colorDot}${color === form.color ? ` ${styles.colorOn}` : ''}`}
+            style={{ background: color }}
+            onClick={(): void => setValue('color', color)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The warning about another appointment of the same worker. It does not stop the save. */
 function OverlapWarning({ overlaps }: { overlaps: Appointment[] }) {
   const { t } = useTranslation();
@@ -406,6 +436,8 @@ export default function AppointmentDrawer({
         </SelectField>
 
         {!isReadOnly && <OverlapWarning overlaps={state.overlaps} />}
+
+        <ColorSection state={state} isReadOnly={isReadOnly} />
 
         <TextAreaField
           dense

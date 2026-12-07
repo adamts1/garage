@@ -1,5 +1,5 @@
 import {
-  AppointmentStatus, appointmentEnd, toJerusalem, type Appointment, type Worker,
+  APPOINTMENT_TEXT_COLOR, AppointmentStatus, appointmentEnd, toJerusalem, type Appointment, type Worker,
 } from '@garage/shared';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,13 +7,6 @@ import { Pill } from '../../components/Pill';
 import { STATUS_LABEL_KEYS, STATUS_TONES } from '../../features/appointments';
 import styles from './SchedulePage.module.css';
 
-/** The class that colours a card by its status. A scheduled card has the plain look. */
-const STATUS_CLASSES: Record<AppointmentStatus, string> = {
-  [AppointmentStatus.Scheduled]: '',
-  [AppointmentStatus.Arrived]: styles.arrived,
-  [AppointmentStatus.NoShow]: styles.noShow,
-  [AppointmentStatus.Cancelled]: styles.cancelled,
-};
 
 export interface AppointmentCardProps {
   appointment: Appointment;
@@ -25,18 +18,22 @@ export interface AppointmentCardProps {
   className?: string;
 }
 
-/** One appointment as a button: the time, the customer, the plate, the worker and the status. */
+/**
+ * One appointment as a button: the time, the customer, the plate, the worker and the status.
+ * The card has the colour that a person picked for the appointment. The status is a badge on it.
+ */
 export default function AppointmentCard({ appointment, worker, onOpen, style, className }: AppointmentCardProps) {
   const { t } = useTranslation();
   const startTime: string = toJerusalem(appointment.startsAt).time;
   const endTime: string = toJerusalem(appointmentEnd(appointment)).time;
-  const classes: string = [styles.card, STATUS_CLASSES[appointment.status], className].filter(Boolean).join(' ');
+  const isCancelled: boolean = appointment.status === AppointmentStatus.Cancelled;
+  const classes: string = [styles.card, isCancelled ? styles.cancelled : '', className].filter(Boolean).join(' ');
 
   return (
     <button
       type="button"
       className={classes}
-      style={{ ...style, borderInlineStartColor: worker?.color }}
+      style={{ ...style, background: appointment.color, color: APPOINTMENT_TEXT_COLOR }}
       onClick={(event): void => {
         /** The hour axis under the card opens a new appointment on a press. This press is for the card. */
         event.stopPropagation();

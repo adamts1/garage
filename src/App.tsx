@@ -65,6 +65,21 @@ function NewTicketRoute(props: Omit<React.ComponentProps<typeof NewTicketPage>, 
   return <NewTicketPage {...props} initial={origin?.initial} appointmentId={origin?.appointmentId} />;
 }
 
+/**
+ * The extra class of the main panel for a path.
+ * The classes are in styles.css, next to the rules of the panel.
+ */
+function mainClassFor(pathname: string): string {
+  if (pathname === '/') {
+    return ' board-full';
+  }
+  if (pathname === '/schedule') {
+    return ' page-tall';
+  }
+
+  return '';
+}
+
 export default function App() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -142,13 +157,11 @@ export default function App() {
         }}
       />
 
-      {/* The board is the only screen that runs edge to edge — the others need
-          their normal vertical scroll, so this is scoped to that route. */}
-      <main
-        className={`main-content${
-          isConfigured && !loading && pathname === '/' ? ' board-full' : ''
-        }`}
-      >
+      {/**
+        * The board runs edge to edge and does not scroll. The diary is as tall
+        * as the screen at least. Each other screen keeps its normal scroll.
+        */}
+      <main className={`main-content${isConfigured && !loading ? mainClassFor(pathname) : ''}`}>
         <section className="panel">
           {error && <div className="db-error">{t('app.supabaseError', { error })}</div>}
 

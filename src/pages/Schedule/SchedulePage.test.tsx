@@ -48,6 +48,7 @@ function appointment(id: string, time: string, over: Partial<Appointment> = {}):
     notes: null,
     workerId: 'w1',
     status: AppointmentStatus.Scheduled,
+    color: '#3e5c76',
     ticketId: null,
     ticketKey: null,
     createdAt: '',

@@ -3,7 +3,7 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  APPOINTMENT_DURATIONS, AppointmentFormProblem, assignableWorkers, isDay, shiftDay, toJerusalem, weekdayOf,
+  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, assignableWorkers, isDay, shiftDay, toJerusalem, weekdayOf,
   type Appointment, type AppointmentFormValues, type CustomerWithVehicles, type PlateOwner, type Vehicle,
   type Worker,
 } from '@garage/shared';
@@ -257,7 +257,46 @@ function CustomerSection({ state }: SectionProps) {
   );
 }
 
-/** The description, the worker, the overlap warning and the notes. */
+const SWATCH_SIZE = 36;
+
+/**
+ * The colour of the appointment in the diary, as squares to press.
+ * The picked square has a ring around it, so the pick shows on each colour.
+ */
+function ColorSwatches({ state }: SectionProps) {
+  const { form, setValue } = state;
+
+  return (
+    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+      {APPOINTMENT_COLORS.map((color: string) => {
+        const isPicked: boolean = color === form.color;
+
+        return (
+          <Pressable
+            key={color}
+            onPress={(): void => setValue('color', color)}
+            hitSlop={4}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isPicked }}
+            accessibilityLabel={color}
+            style={{
+              width: SWATCH_SIZE,
+              height: SWATCH_SIZE,
+              padding: 3,
+              borderRadius: 10,
+              borderWidth: 2,
+              borderColor: isPicked ? C.ink : 'transparent',
+            }}
+          >
+            <View style={{ flex: 1, borderRadius: 6, backgroundColor: color }} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The description, the worker, the colour, the overlap warning and the notes. */
 function WorkSection({ state, workers }: SectionProps & { workers: Worker[] }) {
   const { t } = useTranslation();
   const { form, setValue } = state;
@@ -288,6 +327,10 @@ function WorkSection({ state, workers }: SectionProps & { workers: Worker[] }) {
           value={form.workerId ?? NO_WORKER}
           onChange={(id: string): void => setValue('workerId', id === NO_WORKER ? null : id)}
         />
+      </Field>
+
+      <Field label={t('appointments.fields.color')}>
+        <ColorSwatches state={state} />
       </Field>
 
       {state.overlaps.length > 0 && (

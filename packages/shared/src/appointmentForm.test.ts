@@ -3,7 +3,7 @@ import {
   AppointmentFormProblem, appointmentFormProblems, appointmentToForm, formStartsAt, formToCandidate,
   formToDraft, halfHourTimes, newAppointmentForm, nextHalfHour, withFormValue, type AppointmentFormValues,
 } from './appointmentForm';
-import { AppointmentStatus, type Appointment } from './appointments';
+import { AppointmentStatus, DEFAULT_APPOINTMENT_COLOR, type Appointment } from './appointments';
 
 const filled: AppointmentFormValues = {
   ...newAppointmentForm('2026-12-08', '09:30'),
@@ -21,6 +21,7 @@ describe('a new form', () => {
   it('starts with one hour and no customer', () => {
     expect(newAppointmentForm('2026-12-08', '09:30')).toMatchObject({
       day: '2026-12-08', time: '09:30', durationMinutes: 60, customerName: '', workerId: null,
+      color: DEFAULT_APPOINTMENT_COLOR,
     });
   });
 });
@@ -40,6 +41,7 @@ describe('the form of a saved appointment', () => {
       notes: null,
       workerId: 'w1',
       status: AppointmentStatus.Scheduled,
+      color: '#6b4f7a',
       ticketId: null,
       ticketKey: null,
       createdAt: '',
@@ -59,6 +61,7 @@ describe('the form of a saved appointment', () => {
       description: 'טיפול',
       notes: '',
       workerId: 'w1',
+      color: '#6b4f7a',
     });
   });
 });
@@ -126,6 +129,7 @@ describe('the draft of a form', () => {
       description: 'טיפול',
       notes: null,
       workerId: 'w1',
+      color: DEFAULT_APPOINTMENT_COLOR,
     });
   });
 

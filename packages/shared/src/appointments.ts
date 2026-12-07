@@ -29,6 +29,24 @@ export const DEFAULT_APPOINTMENT_MINUTES = 60;
 /** The durations that the forms offer as one press. */
 export const APPOINTMENT_DURATIONS: readonly number[] = [30, 60, 90, 120];
 
+/**
+ * The colours that a person can give to an appointment, as #rrggbb.
+ * They are the colours of the worker chips, so the diary and the board look like one product.
+ * Each colour is dark enough for white text.
+ */
+export const APPOINTMENT_COLORS: readonly string[] = [
+  '#1d2d44', '#3e5c76', '#4f7a5b', '#748cab', '#8d5b4c', '#6b4f7a', '#a5763f', '#41707e',
+];
+
+/** A new appointment has this colour until a person picks another one. */
+export const DEFAULT_APPOINTMENT_COLOR = '#3e5c76';
+
+/** The text on an appointment colour. */
+export const APPOINTMENT_TEXT_COLOR = '#ffffff';
+
+/** The form that the database accepts for a colour. */
+const COLOR_FORMAT = /^#[0-9a-f]{6}$/;
+
 /** The limits that the database enforces on a duration. */
 export const MIN_APPOINTMENT_MINUTES = 5;
 export const MAX_APPOINTMENT_MINUTES = 1440;
@@ -50,6 +68,8 @@ export interface Appointment {
   /** The id of the row in garage_workers. Null when nobody is assigned. */
   workerId: string | null;
   status: AppointmentStatus;
+  /** The colour of the appointment in the diary, as #rrggbb. */
+  color: string;
   /** The ticket that the staff opened from this appointment. */
   ticketId: string | null;
   /** The key of that ticket, for example GAR-12. The apps open a ticket by its key. */
@@ -71,6 +91,7 @@ export interface AppointmentDraft {
   description: string | null;
   notes: string | null;
   workerId: string | null;
+  color: string;
 }
 
 type Row = Record<string, unknown>;
@@ -94,6 +115,11 @@ function toAppointmentStatus(value: unknown): AppointmentStatus {
   return known ?? AppointmentStatus.Scheduled;
 }
 
+/** A row with no colour, or with a value that is not a colour, shows the default colour. */
+function readColor(value: unknown): string {
+  return typeof value === 'string' && COLOR_FORMAT.test(value) ? value : DEFAULT_APPOINTMENT_COLOR;
+}
+
 function readTicketKey(value: unknown): string | null {
   return isRow(value) ? readText(value.key) : null;
 }
@@ -112,6 +138,7 @@ export function rowToAppointment(row: Row): Appointment {
     notes: readText(row.notes),
     workerId: readText(row.worker_id),
     status: toAppointmentStatus(row.status),
+    color: readColor(row.color),
     ticketId: readText(row.ticket_id),
     ticketKey: readTicketKey(row.tickets),
     createdAt: String(row.created_at ?? ''),
@@ -162,6 +189,9 @@ export function draftToRow(draft: Partial<AppointmentDraft>): Row {
   }
   if (draft.workerId !== undefined) {
     row.worker_id = draft.workerId;
+  }
+  if (draft.color !== undefined) {
+    row.color = draft.color;
   }
 
   return row;

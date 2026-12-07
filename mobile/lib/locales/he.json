@@ -625,6 +625,7 @@
       "description": "תיאור העבודה",
       "worker": "עובד אחראי",
       "noWorker": "לא הוקצה",
+      "color": "צבע ביומן",
       "notes": "הערות"
     },
     "problems": {

@@ -1,9 +1,9 @@
 import { Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
-  AppointmentStatus, appointmentEnd, toJerusalem, type Appointment, type Worker,
+  APPOINTMENT_TEXT_COLOR, AppointmentStatus, appointmentEnd, toJerusalem, type Appointment, type Worker,
 } from '@garage/shared';
-import { C, s } from '../../lib/theme';
+import { s } from '../../lib/theme';
 import { STATUS_LABEL_KEYS } from './appointmentParts';
 import { STATUS_COLORS, type StatusColors } from './statusColors';
 
@@ -30,6 +30,18 @@ export function StatusBadge({ status }: { status: AppointmentStatus }) {
   );
 }
 
+const CANCELLED_OPACITY = 0.55;
+const PRESSED_OPACITY = 0.85;
+
+/** A cancelled card is pale. A card under a finger is a little pale, so the press shows on each colour. */
+function cardOpacity(isCancelled: boolean, isPressed: boolean): number {
+  if (isCancelled) {
+    return CANCELLED_OPACITY;
+  }
+
+  return isPressed ? PRESSED_OPACITY : 1;
+}
+
 export interface AppointmentCardProps {
   appointment: Appointment;
   /** The worker of the appointment, when one is assigned and still on file. */
@@ -39,7 +51,10 @@ export interface AppointmentCardProps {
   isCompact?: boolean;
 }
 
-/** One appointment in a list: the time, the customer, the plate, the worker and the status. */
+/**
+ * One appointment in a list: the time, the customer, the plate, the worker and the status.
+ * The card has the colour that a person picked for the appointment, as on the web.
+ */
 export function AppointmentCard({ appointment, worker, onPress, isCompact = false }: AppointmentCardProps) {
   const startTime: string = toJerusalem(appointment.startsAt).time;
   const endTime: string = toJerusalem(appointmentEnd(appointment)).time;
@@ -53,26 +68,26 @@ export function AppointmentCard({ appointment, worker, onPress, isCompact = fals
       style={({ pressed }) => [s.card, {
         gap: 4,
         padding: isCompact ? 8 : 12,
-        /** The colour of the worker, as on the web. A card with no worker keeps the neutral one. */
-        borderRightWidth: 4,
-        borderRightColor: worker?.color ?? C.mist,
-        backgroundColor: pressed ? C.tint : C.card,
-        opacity: isCancelled ? 0.6 : 1,
+        borderWidth: 0,
+        backgroundColor: appointment.color,
+        opacity: cardOpacity(isCancelled, pressed),
       }]}
     >
       <View style={s.rowBetween}>
-        <Text style={{ fontSize: isCompact ? 12 : 13, fontWeight: '700', color: C.slate }}>
+        <Text style={{ fontSize: isCompact ? 12 : 13, fontWeight: '700', color: APPOINTMENT_TEXT_COLOR, opacity: 0.85 }}>
           {isCompact ? startTime : `${startTime}-${endTime}`}
         </Text>
         {appointment.status !== AppointmentStatus.Scheduled && <StatusBadge status={appointment.status} />}
       </View>
       <Text
-        style={[s.h2, isCancelled ? { textDecorationLine: 'line-through' } : null]}
+        style={[s.h2, { color: APPOINTMENT_TEXT_COLOR }, isCancelled ? { textDecorationLine: 'line-through' } : null]}
         numberOfLines={1}
       >
         {appointment.customerName}
       </Text>
-      {!isCompact && details !== '' && <Text style={s.dim} numberOfLines={1}>{details}</Text>}
+      {!isCompact && details !== '' && (
+        <Text style={[s.dim, { color: APPOINTMENT_TEXT_COLOR, opacity: 0.9 }]} numberOfLines={1}>{details}</Text>
+      )}
     </Pressable>
   );
 }

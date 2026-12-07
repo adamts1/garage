@@ -33,7 +33,12 @@ export default function TodayStrip() {
 
       <div className={styles.list}>
         {shown.map((appointment: Appointment) => (
-          <Link key={appointment.id} to={schedulePath(today, appointment.id)} className={styles.item}>
+          <Link
+            key={appointment.id}
+            to={schedulePath(today, appointment.id)}
+            className={styles.item}
+            style={{ borderInlineStartColor: appointment.color }}
+          >
             <b>{toJerusalem(appointment.startsAt).time}</b>
             <span>{appointment.customerName}</span>
             {appointment.plate && <span className={styles.plate} dir="ltr">{appointment.plate}</span>}
