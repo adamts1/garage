@@ -10,11 +10,17 @@
   gap: 12px;
 }
 
+/* The number and the chips on one line, centred on each other. */
 .durationRow {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  align-items: end;
-  gap: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.durationInput {
+  flex: none;
+  width: 90px;
 }
 
 /* ---------- one-press choices ---------- */
@@ -23,7 +29,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 2px;
 }
 
 .chip {
