@@ -1,8 +1,8 @@
 import {
-  AppointmentFormProblem, appointmentFormProblems, appointmentToForm, createAppointment, formToCandidate,
-  formToDraft, isDay, newAppointmentForm, overlapsOf, ownersOfPlate, searchCustomers, updateAppointment,
-  withFormValue,
-  type Appointment, type AppointmentFormValues, type Customer, type CustomerWithVehicles,
+  AppointmentFormProblem, appointmentFormProblems, appointmentToForm, createAppointment, fieldSearchKey,
+  formToCandidate, formToDraft, isDay, newAppointmentForm, overlapsOf, ownersOfPlate, searchCars,
+  searchCustomers, updateAppointment, withFormValue,
+  type Appointment, type AppointmentFormValues, type CarWithOwners, type Customer, type CustomerWithVehicles,
   type OverlapCandidate, type PlateOwner, type Vehicle,
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,12 +11,17 @@ import { isConfigured } from '../../lib/supabase';
 import { useServerAnswer } from '../../lib/useServerAnswer';
 import { showError, showSuccess, useAppDispatch } from '../../store';
 
-/** The number of customers that one search brings back. */
+/** The number of records that one search brings back. */
 const SEARCH_FETCH = 8;
 const NO_CUSTOMERS: CustomerWithVehicles[] = [];
+const NO_CARS: CarWithOwners[] = [];
 
 function askCustomers(query: string): Promise<CustomerWithVehicles[]> {
   return searchCustomers({ query, pageSize: SEARCH_FETCH }).then((page): CustomerWithVehicles[] => page.rows);
+}
+
+function askCars(query: string): Promise<CarWithOwners[]> {
+  return searchCars({ query, pageSize: SEARCH_FETCH }).then((page): CarWithOwners[] => page.rows);
 }
 
 export interface UseAppointmentFormOptions {
@@ -32,10 +37,12 @@ export interface AppointmentFormState {
   setValue: <Key extends keyof AppointmentFormValues>(key: Key, value: AppointmentFormValues[Key]) => void;
   /** The problems to show. Empty until the first press on save. */
   shownProblems: AppointmentFormProblem[];
-  customerSearch: string;
-  setCustomerSearch: (query: string) => void;
-  matches: CustomerWithVehicles[];
+  /** The customers on file that match the typed name. Empty when the name is linked to a customer. */
+  nameMatches: CustomerWithVehicles[];
   pickCustomer: (customer: CustomerWithVehicles) => void;
+  /** The cars on file that match the typed plate. Empty when the plate is linked to a car. */
+  plateMatches: CarWithOwners[];
+  pickCar: (car: CarWithOwners) => void;
   /** The cars of a picked customer who has more than one. */
   vehicleChoices: Vehicle[];
   pickVehicle: (vehicle: Vehicle) => void;
@@ -61,7 +68,6 @@ export function useAppointmentForm({
   const dispatch = useAppDispatch();
   const [form, setForm] = useState<AppointmentFormValues>((): AppointmentFormValues =>
     (appointment ? appointmentToForm(appointment) : newAppointmentForm(initialDay, initialTime)));
-  const [customerSearch, setCustomerSearch] = useState<string>('');
   const [vehicleChoices, setVehicleChoices] = useState<Vehicle[]>([]);
   const [ownerChoices, setOwnerChoices] = useState<PlateOwner[]>([]);
   const [hasTriedToSave, setHasTriedToSave] = useState<boolean>(false);
@@ -80,7 +86,16 @@ export function useAppointmentForm({
     [],
   );
 
-  const matches: CustomerWithVehicles[] = useServerAnswer(customerSearch.trim(), askCustomers, NO_CUSTOMERS);
+  const nameMatches: CustomerWithVehicles[] = useServerAnswer(
+    fieldSearchKey(form.customerName, form.customerId !== null),
+    askCustomers,
+    NO_CUSTOMERS,
+  );
+  const plateMatches: CarWithOwners[] = useServerAnswer(
+    fieldSearchKey(form.plate, form.carId !== null),
+    askCars,
+    NO_CARS,
+  );
 
   const fillCustomer = useCallback((customer: Customer): void => {
     setForm((previous: AppointmentFormValues): AppointmentFormValues => ({
@@ -89,7 +104,6 @@ export function useAppointmentForm({
       customerName: customer.name,
       customerPhone: customer.phone ?? '',
     }));
-    setCustomerSearch('');
     setOwnerChoices([]);
   }, []);
 
@@ -129,10 +143,9 @@ export function useAppointmentForm({
    * When the customer part is empty, the customer of the car comes with it:
    * one customer is filled in, and more than one are offered.
    */
-  const fillKnownPlate = useCallback((): void => {
+  const fillFromPlate = useCallback((typed: string): void => {
     setOwnerChoices([]);
 
-    const typed: string = formRef.current.plate;
     if (!isConfigured || typed.trim() === '') {
       return;
     }
@@ -167,6 +180,24 @@ export function useAppointmentForm({
       })
       .catch((): void => {});
   }, [fillCustomer]);
+
+  const fillKnownPlate = useCallback((): void => {
+    fillFromPlate(formRef.current.plate);
+  }, [fillFromPlate]);
+
+  /**
+   * A car that a person picks from the search of the plate is that car.
+   * Its customer comes with it by the same rule as a typed plate.
+   */
+  const pickCar = useCallback((car: CarWithOwners): void => {
+    setForm((previous: AppointmentFormValues): AppointmentFormValues => ({
+      ...previous,
+      plate: car.plate,
+      carId: car.id,
+    }));
+    setVehicleChoices([]);
+    fillFromPlate(car.plate);
+  }, [fillFromPlate]);
 
   const pickOwner = useCallback((owner: PlateOwner): void => {
     fillCustomer(owner.customer);
@@ -212,10 +243,10 @@ export function useAppointmentForm({
     form,
     setValue,
     shownProblems: hasTriedToSave ? problems : [],
-    customerSearch,
-    setCustomerSearch,
-    matches,
+    nameMatches,
     pickCustomer,
+    plateMatches,
+    pickCar,
     vehicleChoices,
     pickVehicle,
     ownerChoices,

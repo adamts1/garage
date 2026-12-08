@@ -190,7 +190,11 @@ export default function SchedulePage({ workers, onOpenTicket }: SchedulePageProp
           </button>
         </div>
 
-        <b className={styles.rangeLabel}>{rangeLabel}</b>
+        {/**
+          * A range of dates reads from left to right, as a date does.
+          * The name of a day in Hebrew reads from right to left.
+          */}
+        <b className={styles.rangeLabel} dir={view === ScheduleView.Week ? 'ltr' : undefined}>{rangeLabel}</b>
 
         <DatePicker
           value={day}

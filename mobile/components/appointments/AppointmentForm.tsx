@@ -3,9 +3,10 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, assignableWorkers, isDay, shiftDay, toJerusalem, weekdayOf,
-  type Appointment, type AppointmentFormValues, type CustomerWithVehicles, type PlateOwner, type Vehicle,
-  type Worker,
+  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, assignableWorkers, describeCarMatch,
+  describeCustomerMatch, isDay, shiftDay, toJerusalem, weekdayOf,
+  type Appointment, type AppointmentFormValues, type CarWithOwners, type CustomerWithVehicles, type PlateOwner,
+  type Vehicle, type Worker,
 } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { C, s } from '../../lib/theme';
@@ -172,40 +173,64 @@ function ChoiceRow({ title, detail, onPress }: { title: string; detail: string; 
   );
 }
 
-function customerDetail(customer: CustomerWithVehicles): string {
-  const plates: string[] = (customer.vehicles ?? []).map((vehicle: Vehicle): string => vehicle.plate);
-  return [customer.phone, ...plates].filter(Boolean).join(' · ');
+/**
+ * The field that shows its list of records on file.
+ * The values are not saved. They only tell which list is open.
+ */
+enum SearchField {
+  Name = 'name',
+  Plate = 'plate',
 }
 
-/** The search for a customer on file, the name, the phone and the plate. */
+/**
+ * The list closes a moment after the field loses the focus.
+ * Thus a press on a row of the list arrives before the list goes.
+ */
+const LIST_CLOSE_DELAY_MS = 150;
+
+/** Which list of records is open, from the focus of the two fields. */
+function useOpenSearchField(): { openField: SearchField | null; open: (field: SearchField) => void; closeSoon: () => void } {
+  const [openField, setOpenField] = useState<SearchField | null>(null);
+
+  const open = (field: SearchField): void => setOpenField(field);
+  const closeSoon = (): void => {
+    setTimeout((): void => setOpenField(null), LIST_CLOSE_DELAY_MS);
+  };
+
+  return { openField, open, closeSoon };
+}
+
+/**
+ * The name, the phone and the plate.
+ * The name and the plate search the records on file while a person types in them.
+ */
 function CustomerSection({ state }: SectionProps) {
   const { t } = useTranslation();
   const { form, setValue } = state;
-  const isSearching: boolean = state.customerSearch.trim() !== '';
+  const { openField, open, closeSoon } = useOpenSearchField();
+  const nameMatches: CustomerWithVehicles[] = openField === SearchField.Name ? state.nameMatches : [];
+  const plateMatches: CarWithOwners[] = openField === SearchField.Plate ? state.plateMatches : [];
 
   return (
     <View style={[s.card, { gap: 12 }]}>
-      <Input
-        value={state.customerSearch}
-        placeholder={t('appointments.search.placeholder')}
-        autoCorrect={false}
-        onChangeText={state.setCustomerSearch}
-        accessibilityLabel={t('appointments.search.placeholder')}
-      />
-      {isSearching && state.matches.length === 0 && <Text style={s.dim}>{t('appointments.search.noMatch')}</Text>}
-      {isSearching && state.matches.map((customer: CustomerWithVehicles) => (
+      <Field label={t('appointments.fields.name')}>
+        <Input
+          value={form.customerName}
+          autoCorrect={false}
+          onChangeText={(text: string): void => setValue('customerName', text)}
+          onFocus={(): void => open(SearchField.Name)}
+          onBlur={closeSoon}
+        />
+        <ProblemText state={state} problem={AppointmentFormProblem.Name} />
+      </Field>
+      {nameMatches.map((customer: CustomerWithVehicles) => (
         <ChoiceRow
           key={customer.id}
           title={customer.name}
-          detail={customerDetail(customer)}
+          detail={describeCustomerMatch(customer)}
           onPress={(): void => state.pickCustomer(customer)}
         />
       ))}
-
-      <Field label={t('appointments.fields.name')}>
-        <Input value={form.customerName} onChangeText={(text: string): void => setValue('customerName', text)} />
-        <ProblemText state={state} problem={AppointmentFormProblem.Name} />
-      </Field>
 
       <Field label={t('appointments.fields.phone')}>
         <Input
@@ -221,10 +246,20 @@ function CustomerSection({ state }: SectionProps) {
           keyboardType="numbers-and-punctuation"
           autoCorrect={false}
           onChangeText={(text: string): void => setValue('plate', text)}
+          onFocus={(): void => open(SearchField.Plate)}
+          onBlur={closeSoon}
           onEndEditing={state.fillKnownPlate}
         />
         {form.carId !== null && <Text style={[s.dim, { marginTop: 4 }]}>{t('appointments.knownCar')}</Text>}
       </Field>
+      {plateMatches.map((car: CarWithOwners) => (
+        <ChoiceRow
+          key={car.id}
+          title={car.plate}
+          detail={describeCarMatch(car)}
+          onPress={(): void => state.pickCar(car)}
+        />
+      ))}
 
       {state.vehicleChoices.length > 0 && (
         <View style={{ gap: 6 }}>

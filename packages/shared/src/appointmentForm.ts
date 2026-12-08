@@ -13,6 +13,7 @@ import {
 import {
   fromJerusalem, isDay, isTime, minutesOfTime, shiftDay, timeOfMinutes, toJerusalem,
 } from './jerusalemTime';
+import type { CarOwner, CarWithOwners, CustomerWithVehicles, Vehicle } from './db';
 import type { OverlapCandidate } from './schedule';
 
 const HALF_HOUR_MINUTES = 30;
@@ -177,6 +178,34 @@ export function formToCandidate(form: AppointmentFormValues, id: string | null):
   }
 
   return { id, startsAt, durationMinutes: form.durationMinutes, workerId: form.workerId };
+}
+
+/**
+ * A field searches the records on file after this many characters.
+ * One character matches too many records to help.
+ */
+export const MIN_SEARCH_LENGTH = 2;
+
+/**
+ * The text that a field sends to the search, or an empty text for no search.
+ * A field that is linked to a record already does not search: the person picked that record.
+ */
+export function fieldSearchKey(typed: string, isLinked: boolean): string {
+  const trimmed: string = typed.trim();
+  return !isLinked && trimmed.length >= MIN_SEARCH_LENGTH ? trimmed : '';
+}
+
+/** The line under a customer in the search of the name: the phone and the plates. */
+export function describeCustomerMatch(customer: CustomerWithVehicles): string {
+  const plates: string[] = (customer.vehicles ?? []).map((vehicle: Vehicle): string => vehicle.plate);
+  return [customer.phone, ...plates].filter(Boolean).join(' · ');
+}
+
+/** The line under a car in the search of the plate: the make, the model and the customers of the car. */
+export function describeCarMatch(car: CarWithOwners): string {
+  const makeAndModel: string = [car.manufacturer, car.model].filter(Boolean).join(' ');
+  const owners: string[] = car.owners.map((owner: CarOwner): string => owner.name);
+  return [makeAndModel, ...owners].filter(Boolean).join(' · ');
 }
 
 /**

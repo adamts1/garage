@@ -11,14 +11,18 @@ vi.mock('../../lib/supabase', () => ({ isConfigured: true }));
 const listAppointments = vi.fn();
 const createAppointment = vi.fn();
 const setAppointmentStatus = vi.fn();
+const searchCustomers = vi.fn();
+const searchCars = vi.fn();
+const ownersOfPlate = vi.fn();
 vi.mock('@garage/shared', async (importActual) => ({
   ...(await importActual<typeof import('@garage/shared')>()),
   listAppointments: (...args: unknown[]) => listAppointments(...args),
   createAppointment: (...args: unknown[]) => createAppointment(...args),
   setAppointmentStatus: (...args: unknown[]) => setAppointmentStatus(...args),
   subscribeToAppointments: vi.fn(() => () => {}),
-  searchCustomers: vi.fn(async () => ({ rows: [], total: 0 })),
-  ownersOfPlate: vi.fn(async () => []),
+  searchCustomers: (...args: unknown[]) => searchCustomers(...args),
+  searchCars: (...args: unknown[]) => searchCars(...args),
+  ownersOfPlate: (...args: unknown[]) => ownersOfPlate(...args),
 }));
 
 const { AppointmentStatus, fromJerusalem } = await import('@garage/shared');
@@ -84,6 +88,9 @@ beforeEach(() => {
   createAppointment.mockReset();
   setAppointmentStatus.mockReset();
   onOpenTicket.mockReset();
+  searchCustomers.mockReset().mockResolvedValue({ rows: [], total: 0 });
+  searchCars.mockReset().mockResolvedValue({ rows: [], total: 0 });
+  ownersOfPlate.mockReset().mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -195,6 +202,88 @@ describe('a new appointment', () => {
 
     await act(async () => { fireEvent.click(screen.getByText('שמור')); });
     expect(createAppointment).toHaveBeenCalledWith(expect.objectContaining({ workerId: 'w1' }));
+  });
+});
+
+describe('the search of the name and of the plate', () => {
+  const openNew = async (): Promise<void> => {
+    listAppointments.mockResolvedValue([]);
+    renderPage(`/schedule?day=${DAY}&view=day`);
+    fireEvent.click(await screen.findByText('תור חדש ＋'));
+    await screen.findByText('שם הלקוח');
+  };
+
+  it('offers the customers that match the typed name, and a pick fills the phone and the only car', async () => {
+    searchCustomers.mockResolvedValue({
+      rows: [{
+        id: 'c1',
+        name: 'דנה כהן',
+        phone: '050-1234567',
+        vehicles: [{ id: 'v1', plate: '12-345-67', car_id: 'car1' }],
+      }],
+      total: 1,
+    });
+    createAppointment.mockImplementation(async (draft: AppointmentDraft) => ({ ...appointment('new', '14:00'), ...draft }));
+    await openNew();
+
+    const name: HTMLElement = screen.getByLabelText(/שם הלקוח/);
+    fireEvent.focus(name);
+    fireEvent.change(name, { target: { value: 'דנ' } });
+    fireEvent.click(await screen.findByText('050-1234567 · 12-345-67'));
+
+    expect(searchCustomers).toHaveBeenCalledWith(expect.objectContaining({ query: 'דנ' }));
+    expect((screen.getByLabelText(/טלפון/) as HTMLInputElement).value).toBe('050-1234567');
+    expect((screen.getByLabelText(/מספר רישוי/) as HTMLInputElement).value).toBe('12-345-67');
+
+    await act(async () => { fireEvent.click(screen.getByText('שמור')); });
+    expect(createAppointment).toHaveBeenCalledWith(expect.objectContaining({
+      customerId: 'c1',
+      customerName: 'דנה כהן',
+      carId: 'car1',
+      plate: '12-345-67',
+    }));
+  });
+
+  it('offers the cars that match the typed plate, and a pick brings the customer of the car', async () => {
+    searchCars.mockResolvedValue({
+      rows: [{
+        id: 'car1',
+        plate: '12-345-67',
+        manufacturer: 'טויוטה',
+        model: 'קורולה',
+        year: null,
+        km: null,
+        vehicle_code: null,
+        owners: [{ id: 'c1', name: 'דנה כהן', phone: '050-1234567' }],
+      }],
+      total: 1,
+    });
+    ownersOfPlate.mockResolvedValue([{
+      vehicle: { id: 'v1', plate: '12-345-67', car_id: 'car1' },
+      customer: { id: 'c1', name: 'דנה כהן', phone: '050-1234567' },
+    }]);
+    await openNew();
+
+    const plate: HTMLElement = screen.getByLabelText(/מספר רישוי/);
+    fireEvent.focus(plate);
+    fireEvent.change(plate, { target: { value: '12-3' } });
+    fireEvent.click(await screen.findByText('טויוטה קורולה · דנה כהן'));
+
+    expect(searchCars).toHaveBeenCalledWith(expect.objectContaining({ query: '12-3' }));
+    expect((plate as HTMLInputElement).value).toBe('12-345-67');
+    await waitFor(() => expect((screen.getByLabelText(/שם הלקוח/) as HTMLInputElement).value).toBe('דנה כהן'));
+    expect(screen.getByText('רכב מוכר במערכת')).toBeTruthy();
+  });
+
+  it('does not search for one character', async () => {
+    await openNew();
+
+    const name: HTMLElement = screen.getByLabelText(/שם הלקוח/);
+    fireEvent.focus(name);
+    fireEvent.change(name, { target: { value: 'ד' } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(searchCustomers).not.toHaveBeenCalled();
   });
 });
 

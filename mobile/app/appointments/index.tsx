@@ -117,7 +117,20 @@ export default function ScheduleRoute() {
           label={t(view === ScheduleView.Week ? 'appointments.nav.previousWeek' : 'appointments.nav.previousDay')}
           onPress={(): void => setDay(shiftDay(day, -step))}
         />
-        <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>{rangeLabel}</Text>
+        {/**
+          * A range of dates reads from left to right, as a date does.
+          * The name of a day in Hebrew reads from right to left.
+          */}
+        <Text
+          style={{
+            fontSize: 17,
+            fontWeight: '800',
+            color: C.ink,
+            writingDirection: view === ScheduleView.Week ? 'ltr' : 'rtl',
+          }}
+        >
+          {rangeLabel}
+        </Text>
         <PagerArrow
           glyph="‹"
           label={t(view === ScheduleView.Week ? 'appointments.nav.nextWeek' : 'appointments.nav.nextDay')}

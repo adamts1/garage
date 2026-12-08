@@ -1,7 +1,8 @@
 import {
-  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, AppointmentStatus, appointmentReminder, assignableWorkers,
-  garageLetterhead, garageName, toJerusalem, waLink, waNumber,
-  type Appointment, type CustomerWithVehicles, type PlateOwner, type Vehicle, type Worker,
+  APPOINTMENT_COLORS, APPOINTMENT_DURATIONS, AppointmentFormProblem, AppointmentStatus, appointmentReminder,
+  assignableWorkers, describeCarMatch, describeCustomerMatch, garageLetterhead, garageName, toJerusalem, waLink,
+  waNumber,
+  type Appointment, type CarWithOwners, type CustomerWithVehicles, type PlateOwner, type Vehicle, type Worker,
 } from '@garage/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,9 +24,6 @@ const PROBLEM_KEYS: Record<AppointmentFormProblem, string> = {
   [AppointmentFormProblem.Time]: 'appointments.problems.time',
   [AppointmentFormProblem.Duration]: 'appointments.problems.duration',
 };
-
-/** The delay that lets a press on a suggestion arrive before the list closes. */
-const SUGGESTIONS_CLOSE_DELAY_MS = 150;
 
 export interface AppointmentDrawerProps {
   /** The appointment to show. Null for a new one. */
@@ -122,32 +120,49 @@ function TimeSection({ state, isReadOnly }: SectionProps) {
   );
 }
 
-function CustomerSuggestions({ state }: { state: AppointmentFormState }) {
-  const { t } = useTranslation();
+/**
+ * The field that shows its list of records on file.
+ * The values are not saved. They only tell which list is open.
+ */
+enum SearchField {
+  Name = 'name',
+  Plate = 'plate',
+}
 
-  if (state.matches.length === 0) {
-    return (
-      <ul className={styles.suggestions}>
-        <li className={styles.suggestEmpty}>{t('appointments.search.noMatch')}</li>
-      </ul>
-    );
+interface Suggestion {
+  id: string;
+  title: string;
+  detail: string;
+}
+
+function customerSuggestion(customer: CustomerWithVehicles): Suggestion {
+  return { id: customer.id, title: customer.name, detail: describeCustomerMatch(customer) };
+}
+
+function carSuggestion(car: CarWithOwners): Suggestion {
+  return { id: car.id, title: car.plate, detail: describeCarMatch(car) };
+}
+
+/**
+ * The records on file that match a field, under the field.
+ * A press on a row must not take the focus from the field. Thus the row stops the mouse down.
+ */
+function SuggestionList({ suggestions, onPick }: { suggestions: Suggestion[]; onPick: (id: string) => void }) {
+  if (suggestions.length === 0) {
+    return null;
   }
 
   return (
     <ul className={styles.suggestions}>
-      {state.matches.map((customer: CustomerWithVehicles) => (
-        <li key={customer.id}>
+      {suggestions.map((suggestion: Suggestion) => (
+        <li key={suggestion.id}>
           <button
             type="button"
             onMouseDown={(event): void => event.preventDefault()}
-            onClick={(): void => state.pickCustomer(customer)}
+            onClick={(): void => onPick(suggestion.id)}
           >
-            <b>{customer.name}</b>
-            <span>
-              {[customer.phone, ...(customer.vehicles ?? []).map((vehicle: Vehicle): string => vehicle.plate)]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
+            <b>{suggestion.title}</b>
+            {suggestion.detail !== '' && <span>{suggestion.detail}</span>}
           </button>
         </li>
       ))}
@@ -155,46 +170,57 @@ function CustomerSuggestions({ state }: { state: AppointmentFormState }) {
   );
 }
 
-/** The search for a customer on file, the name, the phone and the plate. */
+/**
+ * The name, the phone and the plate.
+ * The name and the plate search the records on file while a person types in them.
+ */
 function CustomerSection({ state, isReadOnly }: SectionProps) {
   const { t } = useTranslation();
   const { form, setValue } = state;
-  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [openField, setOpenField] = useState<SearchField | null>(null);
+
+  const nameSuggestions: Suggestion[] = openField === SearchField.Name
+    ? state.nameMatches.map(customerSuggestion)
+    : [];
+  const plateSuggestions: Suggestion[] = openField === SearchField.Plate
+    ? state.plateMatches.map(carSuggestion)
+    : [];
+
+  const pickCustomerById = (id: string): void => {
+    const customer: CustomerWithVehicles | undefined = state.nameMatches.find(
+      (candidate: CustomerWithVehicles): boolean => candidate.id === id,
+    );
+    if (customer) {
+      state.pickCustomer(customer);
+    }
+  };
+  const pickCarById = (id: string): void => {
+    const car: CarWithOwners | undefined = state.plateMatches.find(
+      (candidate: CarWithOwners): boolean => candidate.id === id,
+    );
+    if (car) {
+      state.pickCar(car);
+    }
+  };
 
   return (
     <>
-      {!isReadOnly && (
-        <div className={styles.searchWrap}>
-          <input
-            type="text"
-            className={styles.search}
-            placeholder={t('appointments.search.placeholder')}
-            aria-label={t('appointments.search.placeholder')}
-            value={state.customerSearch}
-            autoComplete="off"
-            onChange={(event): void => {
-              state.setCustomerSearch(event.target.value);
-              setIsSearchOpen(true);
-            }}
-            onFocus={(): void => setIsSearchOpen(true)}
-            onBlur={(): void => {
-              setTimeout((): void => setIsSearchOpen(false), SUGGESTIONS_CLOSE_DELAY_MS);
-            }}
-          />
-          {isSearchOpen && state.customerSearch.trim() !== '' && <CustomerSuggestions state={state} />}
-        </div>
-      )}
-
       <div className={styles.row2}>
-        <TextField
-          dense
-          label="appointments.fields.name"
-          required
-          disabled={isReadOnly}
-          value={form.customerName}
-          error={problemText(state, AppointmentFormProblem.Name, t)}
-          onChange={(event): void => setValue('customerName', event.target.value)}
-        />
+        <div className={styles.searchWrap}>
+          <TextField
+            dense
+            label="appointments.fields.name"
+            required
+            disabled={isReadOnly}
+            autoComplete="off"
+            value={form.customerName}
+            error={problemText(state, AppointmentFormProblem.Name, t)}
+            onChange={(event): void => setValue('customerName', event.target.value)}
+            onFocus={(): void => setOpenField(SearchField.Name)}
+            onBlur={(): void => setOpenField(null)}
+          />
+          <SuggestionList suggestions={nameSuggestions} onPick={pickCustomerById} />
+        </div>
         <TextField
           dense
           type="tel"
@@ -205,15 +231,23 @@ function CustomerSection({ state, isReadOnly }: SectionProps) {
         />
       </div>
 
-      <TextField
-        dense
-        label="appointments.fields.plate"
-        disabled={isReadOnly}
-        value={form.plate}
-        hint={form.carId ? t('appointments.knownCar') : undefined}
-        onChange={(event): void => setValue('plate', event.target.value)}
-        onBlur={state.fillKnownPlate}
-      />
+      <div className={styles.searchWrap}>
+        <TextField
+          dense
+          label="appointments.fields.plate"
+          disabled={isReadOnly}
+          autoComplete="off"
+          value={form.plate}
+          hint={form.carId ? 'appointments.knownCar' : undefined}
+          onChange={(event): void => setValue('plate', event.target.value)}
+          onFocus={(): void => setOpenField(SearchField.Plate)}
+          onBlur={(): void => {
+            setOpenField(null);
+            state.fillKnownPlate();
+          }}
+        />
+        <SuggestionList suggestions={plateSuggestions} onPick={pickCarById} />
+      </div>
 
       {state.vehicleChoices.length > 0 && (
         <div className={styles.choices}>

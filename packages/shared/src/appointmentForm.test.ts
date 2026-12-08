@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   AppointmentFormProblem, appointmentFormProblems, appointmentToForm, formStartsAt, formToCandidate,
   formToDraft, halfHourTimes, newAppointmentForm, nextHalfHour, withFormValue, type AppointmentFormValues,
+  describeCarMatch, describeCustomerMatch, fieldSearchKey,
 } from './appointmentForm';
 import { AppointmentStatus, DEFAULT_APPOINTMENT_COLOR, type Appointment } from './appointments';
+import type { CarWithOwners, CustomerWithVehicles } from './db';
 
 const filled: AppointmentFormValues = {
   ...newAppointmentForm('2026-12-08', '09:30'),
@@ -166,5 +168,40 @@ describe('the time of a new appointment', () => {
 describe('the half hours of a day', () => {
   it('lists each half hour from the first hour to the last', () => {
     expect(halfHourTimes(7, 9)).toEqual(['07:00', '07:30', '08:00', '08:30', '09:00']);
+  });
+});
+
+describe('the search of a field', () => {
+  it('searches after two characters, and not while the field is linked to a record', () => {
+    expect(fieldSearchKey(' ד ', false)).toBe('');
+    expect(fieldSearchKey(' דנ ', false)).toBe('דנ');
+    expect(fieldSearchKey('דנה', true)).toBe('');
+  });
+
+  it('describes a customer by the phone and the plates', () => {
+    const customer = {
+      id: 'c1',
+      name: 'דנה',
+      phone: '050-1234567',
+      vehicles: [{ plate: '12-345-67' }, { plate: '98-765-43' }],
+    } as unknown as CustomerWithVehicles;
+
+    expect(describeCustomerMatch(customer)).toBe('050-1234567 · 12-345-67 · 98-765-43');
+  });
+
+  it('describes a car by the make, the model and the customers', () => {
+    const car: CarWithOwners = {
+      id: 'car1',
+      plate: '12-345-67',
+      manufacturer: 'טויוטה',
+      model: 'קורולה',
+      year: null,
+      km: null,
+      vehicle_code: null,
+      owners: [{ id: 'c1', name: 'דנה', phone: null }, { id: 'c2', name: 'יוסי', phone: null }],
+    };
+
+    expect(describeCarMatch(car)).toBe('טויוטה קורולה · דנה · יוסי');
+    expect(describeCarMatch({ ...car, manufacturer: null, model: null, owners: [] })).toBe('');
   });
 });

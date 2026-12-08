@@ -98,25 +98,10 @@
   box-shadow: 0 0 0 2px var(--navy);
 }
 
-/* ---------- the search for a customer on file ---------- */
+/* ---------- the search of the name and of the plate ---------- */
 
 .searchWrap {
   position: relative;
-}
-
-.search {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  font: inherit;
-  font-size: 15.5px;
-  text-align: right;
-}
-.search:focus {
-  outline: none;
-  border-color: var(--primary);
 }
 
 .suggestions {
@@ -156,13 +141,6 @@
   color: var(--ink);
   font-size: 14px;
 }
-.suggestEmpty {
-  padding: 10px;
-  color: var(--ink);
-  font-size: 15px;
-  text-align: center;
-}
-
 /* ---------- the overlap warning ---------- */
 
 .warning {
