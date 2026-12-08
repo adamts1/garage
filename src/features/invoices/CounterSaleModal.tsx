@@ -91,19 +91,11 @@ const blank = (uid: string, isInclVat: boolean = false): Row => ({
 });
 
 /**
- * The catalogue holds prices before VAT. When the VAT mode of a catalogue line
- * changes, its price changes with it. Else a price before VAT is read as a
- * price with VAT. A line typed by hand keeps its price: the person chose it.
+ * The VAT mode never changes the price on the line, as on a work card.
+ * The person sees the same number, and only the totals change.
  */
 function withVatMode(row: Row, isInclVat: boolean): Row {
-  if (row.isInclVat === isInclVat) {
-    return row;
-  }
-  if (!row.sku) {
-    return { ...row, isInclVat };
-  }
-  const unitPrice: number = isInclVat ? round2(row.unit_price * (1 + VAT)) : round2(row.unit_price / (1 + VAT));
-  return { ...row, isInclVat, unit_price: unitPrice };
+  return { ...row, isInclVat };
 }
 
 const qtyOf = (r: Row) => Number(r.qty) || 0;
@@ -170,7 +162,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
 
   /**
    * The option under the table marks all lines at once.
-   * A new line takes the mode of the lines when all of them have the same mode.
+   * A new empty line takes the mode of the lines when all of them are marked.
    */
   const isAllInclVat: boolean = rows.every((row: Row) => row.isInclVat);
   const isSomeInclVat: boolean = rows.some((row: Row) => row.isInclVat);
@@ -267,11 +259,11 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
          would hand every one the same key. Numbered off it in one go instead. */
       const lines: Row[] = parts.map((part, i) => ({
         uid: i === 0 && empty ? empty.uid : `r${seq + i}`,
-        /* The catalogue holds pre-VAT prices; with כולל מע״מ on, the line
-           shows what the customer pays for it. */
-        sku: part.sku, desc: part.name, qty: '',
-        unit_price: isAllInclVat ? round2(part.price * (1 + VAT)) : part.price,
-        isInclVat: isAllInclVat,
+        /**
+         * The catalogue holds prices before VAT. Thus a catalogue line starts
+         * without כולל מע״מ, and its price stays the catalogue price.
+         */
+        sku: part.sku, desc: part.name, qty: '', unit_price: part.price, isInclVat: false,
       }));
       const [first, ...rest] = lines;
       return empty
