@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, COLUMNS, shekel, workerChip, type Status, type Ticket, type Worker, type WorkerMap,
+  assignableWorkers, COLUMNS, shekel, ticketNumber, workerChip, type Status, type Ticket, type Worker, type WorkerMap,
 } from '@garage/shared';
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -192,7 +192,7 @@ export default function BoardPage({
       >
         <IconEyeOff size={15} />
       </button>
-      <span className={styles.plate}>{ticket.plate}</span>
+      <CardHead ticket={ticket} />
       <div className={styles.cardTitle}>{ticket.title}</div>
       <div className={styles.cardCar}>{ticket.car}</div>
       <CardCustomer ticket={ticket} />
@@ -332,12 +332,25 @@ export default function BoardPage({
           className={`${styles.card} ${styles.ghost}`}
           style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}
         >
-          <span className={styles.plate}>{ghost.plate}</span>
+          <CardHead ticket={ghost} />
           <div className={styles.cardTitle}>{ghost.title}</div>
           <div className={styles.cardCar}>{ghost.car}</div>
           <CardCustomer ticket={ghost} />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The plate and the ticket number. People ask for a car by its ticket number,
+ * so the number is on the card and they do not open the ticket to find it.
+ */
+function CardHead({ ticket }: { ticket: Ticket }): ReactNode {
+  return (
+    <div className={styles.cardHead}>
+      <span className={styles.plate}>{ticket.plate}</span>
+      <span className={styles.cardNumber}>#{ticketNumber(ticket.k)}</span>
     </div>
   );
 }

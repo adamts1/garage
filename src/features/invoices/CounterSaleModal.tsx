@@ -39,12 +39,13 @@ import type { ModalComponentProps } from '../../components/Modal/types';
 import { IconBox, IconDoc, IconInfo, IconSearch, IconTrash } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, warnIfBlocked } from '../../lib/print';
-import { showError, showErrorKey, useAppDispatch } from '../../store';
+import { showError, showErrorKey, showSuccess, useAppDispatch } from '../../store';
 import { settleModal } from '../../store/useModalResult';
 import { usePickPart } from '../works/usePickers';
 import styles from './CounterSaleModal.module.css';
 import { useCounterSaleLookup, type LookupField, type LookupOption } from './counterSaleLookup';
-import { inclVatLines } from './inclVat';
+import { billSaleRows, type BilledSale, type SaleRow } from './lineVat';
+import { SaleCustomerResult, saveSaleCustomer } from './saveSaleCustomer';
 
 /** What the dialog hands back. Null when it was dismissed. */
 export interface CounterSale {
@@ -73,9 +74,37 @@ interface Row extends Omit<StandaloneLine, 'qty'> {
    *  pre-filled that nobody chose. A described line with no quantity holds
    *  the issue button rather than being dropped from the document. */
   qty: string;
+  /**
+   * כולל מע״מ for this line only, as on a work card.
+   * The price on the line is then the price that the customer pays, with VAT.
+   */
+  isInclVat: boolean;
 }
 
-const blank = (uid: string): Row => ({ uid, sku: null, desc: '', qty: '', unit_price: 0 });
+const blank = (uid: string, isInclVat: boolean = false): Row => ({
+  uid,
+  sku: null,
+  desc: '',
+  qty: '',
+  unit_price: 0,
+  isInclVat,
+});
+
+/**
+ * The catalogue holds prices before VAT. When the VAT mode of a catalogue line
+ * changes, its price changes with it. Else a price before VAT is read as a
+ * price with VAT. A line typed by hand keeps its price: the person chose it.
+ */
+function withVatMode(row: Row, isInclVat: boolean): Row {
+  if (row.isInclVat === isInclVat) {
+    return row;
+  }
+  if (!row.sku) {
+    return { ...row, isInclVat };
+  }
+  const unitPrice: number = isInclVat ? round2(row.unit_price * (1 + VAT)) : round2(row.unit_price / (1 + VAT));
+  return { ...row, isInclVat, unit_price: unitPrice };
+}
 
 const qtyOf = (r: Row) => Number(r.qty) || 0;
 
@@ -110,11 +139,6 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   const [customerAddress, setCustomerAddress] = useState(resume?.customerAddress ?? '');
   const [plate, setPlate] = useState(resume?.vehiclePlate ?? '');
   const [car, setCar] = useState(resume?.vehicleCar ?? '');
-  /* כולל מע״מ (2026-11-15): the prices typed are what the customer pays,
-     VAT included. The lines keep the figures as typed; the document's total
-     is converted once and spread back over the lines (inclVat.ts), so it
-     comes to the typed total, or an agora below it — never more. */
-  const [inclVat, setInclVat] = useState(false);
   const [docType, setDocType] = useState<CounterSale['docType']>(resume?.docType ?? 'invoice_receipt');
   const [payMethod, setPayMethod] = useState<string>(resume?.payMethod ?? 'cash');
   /* A card taken on the garage's own terminal (2026-12-03), as the close
@@ -134,8 +158,22 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   /* A stored sale's lines are pre-VAT, as they were sent: כולל מע״מ starts
      off for them, which is what reproduces the same document. */
   const [rows, setRows] = useState<Row[]>(() => (resume?.lines.length
-    ? resume.lines.map((l, i) => ({ uid: `r${i}`, sku: null, desc: l.desc, qty: String(l.qty), unit_price: l.unit_price }))
+    ? resume.lines.map((l, i) => ({
+      uid: `r${i}`,
+      sku: null,
+      desc: l.desc,
+      qty: String(l.qty),
+      unit_price: l.unit_price,
+      isInclVat: false,
+    }))
     : [blank('r0')]));
+
+  /**
+   * The option under the table marks all lines at once.
+   * A new line takes the mode of the lines when all of them have the same mode.
+   */
+  const isAllInclVat: boolean = rows.every((row: Row) => row.isInclVat);
+  const isSomeInclVat: boolean = rows.some((row: Row) => row.isInclVat);
 
   /* The field being typed in, whose suggestions are showing. Set by typing,
      not by focus, so tabbing through a filled form opens nothing. */
@@ -210,15 +248,12 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   const patch = (uid: string, over: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.uid === uid ? { ...r, ...over } : r)));
 
-  /* A line picked from the catalogue was priced by it under the mode it was
-     picked in; flipping כולל מע״מ re-prices those lines to match, or a
-     pre-VAT catalogue price would be read as VAT-inclusive (and back). A
-     line typed by hand is left as typed: they chose what its price means. */
-  const toggleInclVat = (on: boolean) => {
-    setInclVat(on);
-    setRows((rs) => rs.map((r) => (r.sku
-      ? { ...r, unit_price: round2(on ? r.unit_price * (1 + VAT) : r.unit_price / (1 + VAT)) }
-      : r)));
+  const setRowInclVat = (uid: string, isInclVat: boolean): void => {
+    setRows((current: Row[]) => current.map((row: Row) => (row.uid === uid ? withVatMode(row, isInclVat) : row)));
+  };
+
+  const setAllInclVat = (isInclVat: boolean): void => {
+    setRows((current: Row[]) => current.map((row: Row) => withVatMode(row, isInclVat)));
   };
 
   const addFromCatalogue = async () => {
@@ -234,7 +269,9 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
         uid: i === 0 && empty ? empty.uid : `r${seq + i}`,
         /* The catalogue holds pre-VAT prices; with כולל מע״מ on, the line
            shows what the customer pays for it. */
-        sku: part.sku, desc: part.name, qty: '', unit_price: inclVat ? round2(part.price * (1 + VAT)) : part.price,
+        sku: part.sku, desc: part.name, qty: '',
+        unit_price: isAllInclVat ? round2(part.price * (1 + VAT)) : part.price,
+        isInclVat: isAllInclVat,
       }));
       const [first, ...rest] = lines;
       return empty
@@ -248,11 +285,19 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   /* Described or priced but no quantity: half a line. Issuing without it
      would bill less than what is on the screen. */
   const missingQty = rows.some((r) => (r.desc.trim() || r.unit_price) && !(qtyOf(r) > 0));
-  const typedLines = priced.map((r) => ({ desc: r.desc.trim(), qty: qtyOf(r), unit_price: r.unit_price }));
-  /* What the document bills, before VAT: the typed lines as they are, or —
-     with כולל מע״מ — the typed total brought back to pre-VAT and spread. */
-  const billed = inclVat ? inclVatLines(typedLines) : null;
-  const subtotal = billed ? billed.subtotal : round2(typedLines.reduce((s, l) => s + l.qty * l.unit_price, 0));
+  const saleRows: SaleRow[] = priced.map((row: Row) => ({
+    uid: row.uid,
+    desc: row.desc.trim(),
+    qty: qtyOf(row),
+    unit_price: row.unit_price,
+    isInclVat: row.isInclVat,
+  }));
+  /**
+   * The document gets prices before VAT. The marked lines are converted and
+   * the unmarked lines stay as typed (lineVat.ts).
+   */
+  const billed: BilledSale = billSaleRows(saleRows);
+  const subtotal: number = billed.subtotal;
   const canIssue = Boolean(customerName.trim()) && priced.length > 0 && subtotal > 0 && !missingQty;
 
   /* The dialog issues the document itself and closes only once it exists.
@@ -270,6 +315,26 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
   };
 
   const dismiss = () => { if (!issuing) answer(null); };
+
+  /**
+   * The document exists at this point. Thus an error here only shows a
+   * message: it must not show the issue as failed.
+   */
+  const saveCustomerOf = async (sale: CounterSale): Promise<void> => {
+    try {
+      const result: SaleCustomerResult = await saveSaleCustomer({
+        name: sale.customerName,
+        phone: sale.customerPhone,
+        idNumber: sale.customerIdNumber,
+        address: sale.customerAddress,
+      });
+      if (result === SaleCustomerResult.Created) {
+        dispatch(showSuccess('counterSale.customerSaved', { name: sale.customerName }));
+      }
+    } catch {
+      dispatch(showErrorKey('counterSale.customerNotSaved', { name: sale.customerName }));
+    }
+  };
 
   const issue = async () => {
     if (issuing || !canIssue || last4Bad) return;
@@ -289,6 +354,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
         card: sale.card,
         lines: sale.lines,
       });
+      await saveCustomerOf(sale);
       answer(inv);
     } catch (e) {
       /* No answer from the provider: this sale may exist there now. It is on
@@ -305,8 +371,8 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
     }
   };
 
-  const vatAmount = round2(subtotal * VAT);
-  const total = round2(subtotal + vatAmount);
+  const vatAmount: number = billed.vat;
+  const total: number = billed.total;
   const byCard = docType === 'invoice_receipt' && payMethod === 'card';
   const maxPlan = byCard ? installmentsAllowed(cardSettings, total) : 1;
   const plan = Math.min(installments, maxPlan);
@@ -333,7 +399,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
     docType,
     payMethod: docType === 'invoice_receipt' ? payMethod : null,
     card: card(),
-    lines: billed ? billed.lines : typedLines,
+    lines: billed.lines,
   });
 
   /* The document as it would print, before it exists. Marked a preview on
@@ -475,12 +541,24 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
                     value={r.qty}
                     onChange={(e) => patch(r.uid, { qty: e.target.value })}
                   />
-                  <input
-                    className={styles.cell} type="number" min={0} {...decimalDefaults('number')} dir="ltr"
-                    aria-label={t('counterSale.fields.unitPrice')}
-                    value={r.unit_price}
-                    onChange={(e) => patch(r.uid, { unit_price: Number(e.target.value) || 0 })}
-                  />
+                  <div className={styles.priceCell}>
+                    <input
+                      className={styles.cell} type="number" min={0} {...decimalDefaults('number')} dir="ltr"
+                      aria-label={t('counterSale.fields.unitPrice')}
+                      value={r.unit_price}
+                      onChange={(e) => patch(r.uid, { unit_price: Number(e.target.value) || 0 })}
+                    />
+                    <button
+                      type="button"
+                      className={[styles.vatToggle, r.isInclVat && styles.vatToggleOn].filter(Boolean).join(' ')}
+                      title={t('works.vatDiscountHint')}
+                      aria-label={t('counterSale.lineInclVat')}
+                      aria-pressed={r.isInclVat}
+                      onClick={() => setRowInclVat(r.uid, !r.isInclVat)}
+                    >
+                      {t('works.vatDiscount')}
+                    </button>
+                  </div>
                   <span className={styles.lineTotal}>{money(qtyOf(r) * r.unit_price)}</span>
                   <Button
                     variant="ghostDanger" size="sm"
@@ -496,11 +574,24 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
 
             <div className={styles.tableFoot}>
               <button type="button" className={styles.addRow}
-                onClick={() => setRows((rs) => [...rs, blank(nextUid())])}>
+                onClick={() => setRows((rs) => [...rs, blank(nextUid(), isAllInclVat)])}>
                 ＋ {t('counterSale.addLine')}
               </button>
               <label className={styles.inclVat}>
-                <input type="checkbox" checked={inclVat} onChange={(e) => toggleInclVat(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={isAllInclVat}
+                  /**
+                   * Some lines are marked and some are not.
+                   * The box then shows a dash, and a click marks all lines.
+                   */
+                  ref={(input: HTMLInputElement | null) => {
+                    if (input) {
+                      input.indeterminate = isSomeInclVat && !isAllInclVat;
+                    }
+                  }}
+                  onChange={(event) => setAllInclVat(event.target.checked)}
+                />
                 {t('counterSale.pricesInclVat')}
               </label>
             </div>
@@ -569,9 +660,9 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
           </div>
           {/* About one total in six cannot be reached once VAT is rounded to
               the agora; said here rather than discovered on the document. */}
-          {billed && billed.gross > 0 && billed.total !== billed.gross && (
+          {isSomeInclVat && billed.typedTotal > 0 && billed.total !== billed.typedTotal && (
             <p className={styles.muted} role="note">
-              {t('counterSale.inclVatAgora', { typed: money(billed.gross), total: money(billed.total) })}
+              {t('counterSale.inclVatAgora', { typed: money(billed.typedTotal), total: money(billed.total) })}
             </p>
           )}
           {issuing && (
