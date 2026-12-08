@@ -10,7 +10,7 @@ import { WorksStep } from '../../features/works';
 import { IconCar, IconCustomers, IconDoc } from '../../icons';
 import { useVehicleSuggestions } from '../../lib/useVehicleSuggestions';
 import styles from './NewTicketPage.module.css';
-import { useNewTicket, YEARS, type RequiredField } from './useNewTicket';
+import { useNewTicket, YEARS, type RequiredField, type TicketForm } from './useNewTicket';
 
 
 /** i18n keys for the fields a ticket cannot be saved without, so the footer can
@@ -37,13 +37,19 @@ export interface NewTicketPageProps {
   /** Told whenever the form goes from blank to started and back, so the shell
    *  can ask before any way out of the page throws the typing away. */
   onDirtyChange?: (started: boolean) => void;
+  /** The values from an appointment, when the page opens from the diary. */
+  initial?: Partial<TicketForm>;
+  /** The appointment that the new ticket is linked to. */
+  appointmentId?: string;
 }
 
 export default function NewTicketPage({
-  tickets, setTickets, workers, onDone, onCancel, onOpenTicket, onDirtyChange,
+  tickets, setTickets, workers, onDone, onCancel, onOpenTicket, onDirtyChange, initial, appointmentId,
 }: NewTicketPageProps) {
   const { t } = useTranslation();
-  const form = useNewTicket({ tickets, setTickets, onDone, onOpenTicket, onDirtyChange });
+  const form = useNewTicket({
+    tickets, setTickets, onDone, onOpenTicket, onDirtyChange, initial, appointmentId,
+  });
   const [tab, setTab] = useState<1 | 2>(1);
 
   const field = (key: 'customerName' | 'customerPhone' | 'customerPhone2' | 'idNumber' | 'address' | 'email'

@@ -303,6 +303,9 @@ tbody tr:hover {
    Scoped to .board-full so other pages keep their normal vertical scroll. */
 .main-content.board-full { display: flex; flex-direction: column; overflow: hidden; }
 .main-content.board-full > .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The diary is as tall as the screen at least, so a week reaches the bottom.
+   A longer diary makes the panel taller, and the main content scrolls. */
+.main-content.page-tall > .panel { flex: 1 0 auto; display: flex; flex-direction: column; }
 .tkt-blocked.big { font-size: 15px; padding: 10px 12px; margin: 0 0 14px; }
 .epic { font-size: 12px; font-weight: 800; padding: 2px 7px; border-radius: 5px; }
 .plate {

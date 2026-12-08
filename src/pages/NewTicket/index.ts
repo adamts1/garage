@@ -4,3 +4,4 @@ export type { NewTicketPageProps } from './NewTicketPage';
    copies of one filter is exactly the drift §3.8 is about. */
 export { emptyForm, toDueDate, useNewTicket, YEARS } from './useNewTicket';
 export type { TicketForm } from './useNewTicket';
+export type { NewTicketState } from './fromAppointment';

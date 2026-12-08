@@ -1,0 +1,254 @@
+/* The page is as tall as the panel at least, so the week can reach the bottom
+   of the screen. A long week makes the page taller and the panel scrolls. */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ---------- the bar under the header ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* The same switch as the board has for its two views. */
+.viewToggle {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.viewToggle button {
+  padding: 7px 14px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted-d);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.viewToggle button.on {
+  background: var(--surface);
+  color: var(--navy);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--navy);
+  cursor: pointer;
+}
+.arrow svg {
+  width: 18px;
+  height: 18px;
+}
+.arrow:hover {
+  background: var(--surface-2);
+}
+
+.rangeLabel {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.cancelledToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+/* ---------- one appointment ---------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 9px;
+  overflow: hidden;
+  border: none;
+  border-radius: 9px;
+  /* The card sets its own colours: the one of the appointment, and white text. */
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+.card:hover {
+  box-shadow: var(--shadow);
+  filter: brightness(1.08);
+}
+
+.cardTime {
+  opacity: 0.85;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.cardName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  max-width: 100%;
+  overflow: hidden;
+  opacity: 0.9;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cancelled {
+  opacity: 0.55;
+}
+.cancelled .cardName {
+  text-decoration: line-through;
+}
+
+/* ---------- the day on an hour axis ---------- */
+
+.day {
+  display: flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.hours {
+  flex: none;
+  width: 62px;
+  border-inline-end: 1px solid var(--border-soft);
+}
+
+.hourLabel {
+  padding: 4px 8px;
+  color: var(--muted-d);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* A press on an empty place starts a new appointment at that time. */
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  cursor: copy;
+}
+
+.hourLine {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--border-soft);
+  pointer-events: none;
+}
+
+.block {
+  position: absolute;
+  /* A gap between two blocks that stand side by side. */
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+/* ---------- the week in seven columns ---------- */
+
+/* The week takes the height that is left under the bar, and each day is as
+   tall as the week. */
+.week {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(7, minmax(132px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.weekDay {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 320px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.weekDay.today {
+  border-color: var(--primary);
+}
+
+.weekHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-2);
+  color: var(--navy);
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.weekHead span {
+  color: var(--muted-d);
+  font-size: 13.5px;
+}
+.today .weekHead {
+  background: var(--primary-soft);
+}
+
+.weekList {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.weekAdd {
+  margin: 0 8px 8px;
+  padding: 5px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  background: none;
+  color: var(--muted-d);
+  font-size: 16px;
+  cursor: pointer;
+}
+.weekAdd:hover {
+  border-color: var(--primary);
+  color: var(--navy);
+}

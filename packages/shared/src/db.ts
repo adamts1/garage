@@ -2,6 +2,7 @@
    The UI keeps using the `Ticket` shape it always had - everything below
    maps between that shape and the tickets / works / work_items rows. */
 
+import { linkAppointmentToTicket } from './appointments';
 import { getClient, getProjectUrl, invokeError } from './client';
 import type { Ticket, Worker } from './types';
 import { clampDiscount, type PartRow, type TicketWork, type WorkDef } from './catalog';
@@ -857,8 +858,29 @@ export const createTicket = async (t: Ticket): Promise<{ key: string; job: strin
   if (error) throw error;
   const r = data as { key: string; job: string };
   await giveCustomerPhone2(r.key, t.phone2);
+  await recordAppointmentTicket(t.appointmentId, r.key);
   return { key: r.key, job: r.job };
 };
+
+/**
+ * A ticket that was opened from an appointment is linked to it.
+ * create_ticket does not know appointments. Thus the link is a second write,
+ * after the ticket has its key.
+ *
+ * The function never throws. The ticket is open and has its number by now.
+ * An error here would make a person open the same ticket again.
+ */
+async function recordAppointmentTicket(appointmentId: string | undefined, ticketKey: string): Promise<void> {
+  if (!appointmentId) {
+    return;
+  }
+
+  try {
+    await linkAppointmentToTicket(appointmentId, ticketKey);
+  } catch (error) {
+    console.warn('the appointment was not linked to its ticket', error);
+  }
+}
 
 /* A second phone typed at intake belongs to the customer. create_ticket does
    not know the column, so it is written to the customer the ticket resolved to

@@ -75,6 +75,13 @@ export default function RootLayout() {
               */}
             <Stack.Screen name="history/index" options={{ title: t('history.title') }} />
             <Stack.Screen name="history/[id]" options={{ title: t('history.title') }} />
+            {/**
+              * The appointment diary uses the bar of the stack too.
+              * The screen of one appointment sets the name of the customer as its title.
+              */}
+            <Stack.Screen name="appointments/index" options={{ title: t('appointments.title') }} />
+            <Stack.Screen name="appointments/new" options={{ title: t('appointments.new') }} />
+            <Stack.Screen name="appointments/[id]" options={{ title: t('appointments.title') }} />
           </Stack>
           <UserSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
         </TicketsProvider>

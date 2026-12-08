@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { listWorkers, signedInAs, signOut, type Worker } from '@garage/shared';
 import { useAuth } from '../../lib/useAuth';
 import { C, s } from '../../lib/theme';
-import { HistoryIcon, PowerIcon, ReceiptIcon } from '../ui';
+import { CalendarIcon, HistoryIcon, PowerIcon, ReceiptIcon } from '../ui';
 
 export function UserSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
@@ -118,6 +118,15 @@ export function UserSheet({ open, onClose }: { open: boolean; onClose: () => voi
           </View>
 
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 4 }} />
+
+          <MenuRow
+            icon={<CalendarIcon />}
+            label={t('nav.schedule')}
+            onPress={(): void => {
+              onClose();
+              router.push('/appointments');
+            }}
+          />
 
           <MenuRow
             icon={<HistoryIcon />}

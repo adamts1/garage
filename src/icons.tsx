@@ -105,6 +105,37 @@ export const IconClock = () => (
   </svg>
 );
 
+/**
+ * The side that a chevron points to.
+ * The values are the names of the two sides of the screen, not of the reading order.
+ */
+export enum ChevronSide {
+  Left = 'left',
+  Right = 'right',
+}
+
+const CHEVRON_PATHS: Record<ChevronSide, string> = {
+  [ChevronSide.Left]: 'm15 6-6 6 6 6',
+  [ChevronSide.Right]: 'm9 6 6 6-6 6',
+};
+
+/**
+ * An arrow head that is drawn and not typed.
+ * The browser mirrors the characters ‹ and › in a Hebrew line, so a typed arrow points the wrong way.
+ */
+export const IconChevron = ({ side }: { side: ChevronSide }) => (
+  <svg {...base}>
+    <path d={CHEVRON_PATHS[side]} />
+  </svg>
+);
+
+export const IconCalendar = () => (
+  <svg {...base}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+
 export const IconChat = () => (
   <svg {...base}>
     <path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" />

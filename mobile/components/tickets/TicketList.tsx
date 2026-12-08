@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { COLUMNS, isArchived, isCancelled, type Status, type Ticket } from '@garage/shared';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, rtl, s } from '../../lib/theme';
+import { TodayStrip } from '../appointments/TodayStrip';
 import { Chip, ChipRow } from '../ui';
 
 /** 'archive' and 'hidden' are views, not statuses — the board's chips only cover
@@ -152,6 +153,8 @@ export default function TicketList({
             onPress={() => setStatus('hidden')}
           />
         </ChipRow>
+
+        <TodayStrip />
       </View>
 
       {status === 'archive' ? (
