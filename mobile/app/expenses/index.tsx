@@ -22,7 +22,6 @@ import {
 } from '@garage/shared';
 import { C, s } from '../../lib/theme';
 import { Button, Chip } from '../../components/ui';
-import { ExpenseHeader } from '../../components/expenses/ExpenseHeader';
 
 type StatusFilter = 'all' | 'unpaid' | 'paid';
 
@@ -135,8 +134,6 @@ export default function ExpensesRoute() {
 
   return (
     <View style={s.screen}>
-      <ExpenseHeader title={t('expenses.title')} onBack={() => router.back()} />
-
       {filter === 'unpaid' ? (
         <View style={[s.rowBetween, { backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line, padding: 12, paddingHorizontal: 16 }]}>
           <View>

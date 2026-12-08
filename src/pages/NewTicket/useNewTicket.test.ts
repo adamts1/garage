@@ -428,3 +428,64 @@ describe('reporting a started form', () => {
     expect(reports[reports.length - 1]).toBe(false);
   });
 });
+
+describe('a ticket opened from an appointment', () => {
+  const initial: Partial<TicketForm> = {
+    customerId: null,
+    customerName: 'דנה כהן',
+    customerPhone: '050-1234567',
+    licensePlate: '12-345-67',
+    details: 'טיפול 30,000',
+    technician: 'dk',
+  };
+
+  it('starts with the values of the appointment', () => {
+    const { result } = renderHook(() =>
+      useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn(), initial, appointmentId: 'a1' }));
+
+    expect(result.current.form).toMatchObject(initial);
+    /** The car and the key are of this visit. A person still types them. */
+    expect(result.current.missing).toEqual(['manufacturer', 'km', 'keyReceived']);
+  });
+
+  it('counts as started, so the page asks before it is left', () => {
+    const onDirtyChange = vi.fn();
+    renderHook(() =>
+      useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn(), onDirtyChange, initial, appointmentId: 'a1' }));
+
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('puts the appointment on the ticket that it saves', () => {
+    const setTickets = vi.fn();
+    const { result } = renderHook(() =>
+      useNewTicket({ tickets: [], setTickets, onDone: vi.fn(), initial, appointmentId: 'a1' }));
+
+    act(() => {
+      result.current.set('manufacturer', 'טויוטה');
+      result.current.set('km', '88900');
+      result.current.set('keyReceived', true);
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as (previous: import('@garage/shared').Ticket[]) => import('@garage/shared').Ticket[];
+    expect(update([])[0]).toMatchObject({
+      appointmentId: 'a1', customer: 'דנה כהן', plate: '12-345-67', notes: 'טיפול 30,000', who: 'dk',
+    });
+  });
+
+  it('saves no appointment on a ticket that opens empty', () => {
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      for (const [key, value] of Object.entries(complete)) {
+        result.current.set(key as keyof TicketForm, value as never);
+      }
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as (previous: import('@garage/shared').Ticket[]) => import('@garage/shared').Ticket[];
+    expect('appointmentId' in update([])[0]).toBe(false);
+  });
+});

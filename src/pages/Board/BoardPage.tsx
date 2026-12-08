@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { SearchBar } from '../../components/SearchBar';
 import { Table, type Column } from '../../components/Table';
+import { TodayStrip } from '../../features/appointments';
 import { IconBoard, IconEye, IconEyeOff, IconTickets } from '../../icons';
 import { epicChip } from '../../lib/epic';
 import { showInfo, useAppDispatch } from '../../store';
@@ -292,6 +293,8 @@ export default function BoardPage({
           {t('board.newTicket')} ＋
         </Button>
       </div>
+
+      <TodayStrip />
 
       <SearchBar value={query} onChange={setQuery} placeholder="board.searchPlaceholder">
         <div className={styles.spacer} />

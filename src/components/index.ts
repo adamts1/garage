@@ -3,6 +3,7 @@
 export * from './Busy';
 export * from './Button';
 export * from './CrudForm';
+export * from './DatePicker';
 export * from './EmptyState';
 export * from './Field';
 export * from './FilterBar';
@@ -17,3 +18,4 @@ export * from './Pagination';
 export * from './Table';
 export * from './Tabs';
 export * from './Toast';
+export * from './Tooltip';

@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { listWorkers, signedInAs, signOut, type Worker } from '@garage/shared';
 import { useAuth } from '../../lib/useAuth';
 import { C, s } from '../../lib/theme';
-import { PowerIcon, ReceiptIcon } from '../ui';
+import { CalendarIcon, HistoryIcon, PowerIcon, ReceiptIcon } from '../ui';
 
 export function UserSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
@@ -119,28 +119,32 @@ export function UserSheet({ open, onClose }: { open: boolean; onClose: () => voi
 
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 4 }} />
 
-          <Pressable
+          <MenuRow
+            icon={<CalendarIcon />}
+            label={t('nav.schedule')}
+            onPress={(): void => {
+              onClose();
+              router.push('/appointments');
+            }}
+          />
+
+          <MenuRow
+            icon={<HistoryIcon />}
+            label={t('nav.history')}
+            onPress={() => {
+              onClose();
+              router.push('/history');
+            }}
+          />
+
+          <MenuRow
+            icon={<ReceiptIcon />}
+            label={t('nav.expenses')}
             onPress={() => {
               onClose();
               router.push('/expenses');
             }}
-            style={({ pressed }) => ({
-              flexDirection: 'row-reverse',
-              alignItems: 'center',
-              gap: 12,
-              paddingHorizontal: 20,
-              paddingVertical: 15,
-              backgroundColor: pressed ? C.tint : 'transparent',
-            })}
-            accessibilityRole="button"
-          >
-            <View style={{ width: 44, alignItems: 'center' }}>
-              <ReceiptIcon />
-            </View>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: C.ink, textAlign: 'right' }}>
-              {t('nav.expenses')}
-            </Text>
-          </Pressable>
+          />
 
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 4 }} />
 
@@ -166,5 +170,26 @@ export function UserSheet({ open, onClose }: { open: boolean; onClose: () => voi
         </View>
       </View>
     </Modal>
+  );
+}
+
+/** One screen in the menu: an icon and a name. */
+function MenuRow({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 15,
+        backgroundColor: pressed ? C.tint : 'transparent',
+      })}
+      accessibilityRole="button"
+    >
+      <View style={{ width: 44, alignItems: 'center' }}>{icon}</View>
+      <Text style={{ fontSize: 15, fontWeight: '600', color: C.ink, textAlign: 'right' }}>{label}</Text>
+    </Pressable>
   );
 }

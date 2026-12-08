@@ -8,6 +8,7 @@ import { takePrefetched } from './lib/prefetch';
 import { isConfigured } from './lib/supabase';
 import { useTickets } from './lib/useTickets';
 import { BoardPage } from './pages/Board';
+import { originFromState } from './pages/NewTicket/fromAppointment';
 import SetupNotice from './app/SetupNotice';
 
 /* Every screen but the board is its own chunk, fetched the first time it is
@@ -24,6 +25,7 @@ const InvoicesPage = lazy(() => import('./pages/Invoices').then((m) => ({ defaul
 const ItemsPage = lazy(() => import('./pages/Items').then((m) => ({ default: m.ItemsPage })));
 const WorksPage = lazy(() => import('./pages/Works').then((m) => ({ default: m.WorksPage })));
 const NewTicketPage = lazy(() => import('./pages/NewTicket').then((m) => ({ default: m.NewTicketPage })));
+const SchedulePage = lazy(() => import('./pages/Schedule').then((m) => ({ default: m.SchedulePage })));
 const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 const SuppliersPage = lazy(() => import('./pages/Suppliers').then((m) => ({ default: m.SuppliersPage })));
 const TicketPage = lazy(() => import('./pages/Ticket').then((m) => ({ default: m.TicketPage })));
@@ -49,6 +51,33 @@ function TicketRoute({ tickets, ...rest }: {
      only once the tickets have arrived. */
   if (!ticket) return <LegacyTicketPage ticketKey={key ?? ''} />;
   return <TicketPage ticket={ticket} {...rest} />;
+}
+
+/**
+ * The new-ticket page can open from an appointment in the diary.
+ * The diary sends the values in the navigation state, and this component
+ * reads them one time. A later render does not start the form again.
+ */
+function NewTicketRoute(props: Omit<React.ComponentProps<typeof NewTicketPage>, 'initial' | 'appointmentId'>) {
+  const location = useLocation();
+  const [origin] = useState(() => originFromState(location.state));
+
+  return <NewTicketPage {...props} initial={origin?.initial} appointmentId={origin?.appointmentId} />;
+}
+
+/**
+ * The extra class of the main panel for a path.
+ * The classes are in styles.css, next to the rules of the panel.
+ */
+function mainClassFor(pathname: string): string {
+  if (pathname === '/') {
+    return ' board-full';
+  }
+  if (pathname === '/schedule') {
+    return ' page-tall';
+  }
+
+  return '';
 }
 
 export default function App() {
@@ -128,13 +157,11 @@ export default function App() {
         }}
       />
 
-      {/* The board is the only screen that runs edge to edge — the others need
-          their normal vertical scroll, so this is scoped to that route. */}
-      <main
-        className={`main-content${
-          isConfigured && !loading && pathname === '/' ? ' board-full' : ''
-        }`}
-      >
+      {/**
+        * The board runs edge to edge and does not scroll. The diary is as tall
+        * as the screen at least. Each other screen keeps its normal scroll.
+        */}
+      <main className={`main-content${isConfigured && !loading ? mainClassFor(pathname) : ''}`}>
         <section className="panel">
           {error && <div className="db-error">{t('app.supabaseError', { error })}</div>}
 
@@ -148,7 +175,7 @@ export default function App() {
                 <Route
                   path="/tickets/new"
                   element={
-                    <NewTicketPage
+                    <NewTicketRoute
                       tickets={tickets}
                       setTickets={setTickets}
                       workers={workers}
@@ -189,6 +216,7 @@ export default function App() {
                   }
                 />
 
+                <Route path="/schedule" element={<SchedulePage workers={workers} onOpenTicket={openTicket} />} />
                 <Route path="/invoices" element={<InvoicesPage onOpenTicket={openTicket} tickets={tickets} />} />
                 <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />

@@ -482,7 +482,7 @@ check(
 );
 
 /* ---------- and the anon key, which is public ---------- */
-for (const table of ['tickets', 'customers', 'items', 'works', 'work_items', 'vehicles', 'ticket_photos', 'suppliers', 'supplier_expenses']) {
+for (const table of ['tickets', 'customers', 'items', 'works', 'work_items', 'vehicles', 'ticket_photos', 'suppliers', 'supplier_expenses', 'appointments']) {
   const res = await rest(`${table}?select=id&limit=1`, ANON);
   const body = res.status === 200 ? await res.json() : null;
   check(
@@ -1437,6 +1437,101 @@ const first = await inFlight(1);
 const second = await inFlight(2);
 check('only one send per export can be in flight', first.status === 201 && second.status === 409,
   `got ${first.status} then ${second.status}`);
+
+/* ============================================================
+ *  Appointments - the diary is tenant-scoped, and a row is never deleted.
+ * ============================================================ */
+
+const representation = { Prefer: 'return=representation' };
+const appointmentStart = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+const appointmentRes = await rest('appointments', a.token, {
+  method: 'POST',
+  headers: representation,
+  body: JSON.stringify({ starts_at: appointmentStart, customer_name: `תור ${stamp}` }),
+});
+const appointment = (await appointmentRes.json())[0];
+check('A can book an appointment without naming a garage',
+  appointmentRes.status === 201 && Boolean(appointment?.id), `got ${appointmentRes.status}`);
+check("the appointment landed in A's garage from the default", appointment?.garage_id === a.garage.id);
+check('a new appointment is scheduled for one hour',
+  appointment?.status === 'scheduled' && appointment?.duration_minutes === 60);
+
+const bSeesAppointment = await (await rest(`appointments?id=eq.${appointment?.id}&select=id`, b.token)).json();
+check("B cannot see A's appointment",
+  Array.isArray(bSeesAppointment) && bSeesAppointment.length === 0, JSON.stringify(bSeesAppointment));
+
+await rest(`appointments?id=eq.${appointment?.id}`, b.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ customer_name: 'forged' }),
+});
+const afterForge = await (await rest(`appointments?id=eq.${appointment?.id}&select=customer_name`, a.token)).json();
+check("B cannot change A's appointment", afterForge?.[0]?.customer_name === `תור ${stamp}`, JSON.stringify(afterForge));
+
+const forgedAppointment = await rest('appointments', b.token, {
+  method: 'POST',
+  body: JSON.stringify({ garage_id: a.garage.id, starts_at: appointmentStart, customer_name: 'forge' }),
+});
+check("B cannot book into A's garage", forgedAppointment.status >= 400, `got ${forgedAppointment.status}`);
+
+const diaryCustomerRes = await rest('customers', a.token, {
+  method: 'POST',
+  headers: representation,
+  body: JSON.stringify({ name: `לקוח יומן ${stamp}`, phone: `055${String(stamp).slice(-7)}` }),
+});
+const diaryCustomer = (await diaryCustomerRes.json())[0];
+const foreignLink = await rest('appointments', b.token, {
+  method: 'POST',
+  body: JSON.stringify({ starts_at: appointmentStart, customer_name: 'link', customer_id: diaryCustomer?.id }),
+});
+check("B cannot link an appointment to A's customer",
+  Boolean(diaryCustomer?.id) && foreignLink.status >= 400, `got ${foreignLink.status}`);
+
+const bornCancelled = await rest('appointments', a.token, {
+  method: 'POST',
+  body: JSON.stringify({ starts_at: appointmentStart, customer_name: 'cancelled', status: 'cancelled' }),
+});
+check('an appointment cannot be created cancelled', bornCancelled.status >= 400, `got ${bornCancelled.status}`);
+
+const memberDelete = await rest(`appointments?id=eq.${appointment?.id}`, a.token, { method: 'DELETE' });
+check('a member cannot delete an appointment', memberDelete.status >= 400, `got ${memberDelete.status}`);
+
+const badColor = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ color: 'white' }),
+});
+check('an appointment refuses a colour that is not #rrggbb', badColor.status >= 400, `got ${badColor.status}`);
+
+const goodColor = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  headers: representation,
+  body: JSON.stringify({ color: '#4f7a5b' }),
+});
+check('A can give an appointment a colour',
+  goodColor.status === 200 && (await goodColor.json())[0]?.color === '#4f7a5b', `got ${goodColor.status}`);
+
+const serviceDelete = await admin(`/rest/v1/appointments?id=eq.${appointment?.id}`, { method: 'DELETE' });
+check('the service role cannot delete an appointment either', serviceDelete.status >= 400, `got ${serviceDelete.status}`);
+
+const cancelRes = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  headers: representation,
+  body: JSON.stringify({ status: 'cancelled', cancelled_at: '2000-01-01T00:00:00Z' }),
+});
+const cancelledAppointment = (await cancelRes.json())[0];
+check('A can cancel an appointment without a reason',
+  cancelRes.status === 200 && cancelledAppointment?.status === 'cancelled', `got ${cancelRes.status}`);
+check('the database stamps the cancellation, not the client',
+  Boolean(cancelledAppointment?.cancelled_at)
+    && !String(cancelledAppointment.cancelled_at).startsWith('2000')
+    && cancelledAppointment?.cancelled_by === a.user.id,
+  `stamped ${cancelledAppointment?.cancelled_at}`);
+
+const reopen = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ status: 'scheduled' }),
+});
+check('a cancelled appointment cannot be changed', reopen.status >= 400, `got ${reopen.status}`);
 
 if (failures) {
   console.error(`\x1b[31m${failures} check(s) failed.\x1b[0m\n`);

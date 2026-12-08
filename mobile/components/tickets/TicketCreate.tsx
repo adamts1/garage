@@ -30,7 +30,7 @@ import {
   ticketsBilled,
   worksSummary,
 } from '@garage/shared';
-import type { Customer, CustomerWithVehicles, PlateOwner, TicketWork, Vehicle } from '@garage/shared';
+import type { Customer, CustomerWithVehicles, PlateOwner, Ticket, TicketWork, Vehicle } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
@@ -49,11 +49,21 @@ import {
   type TicketForm,
 } from './newTicket';
 
+/** The appointment that a new ticket is opened from. */
+export interface TicketOrigin {
+  appointmentId: string;
+  /** The values that the form starts with. */
+  initialForm: Partial<TicketForm>;
+  /** The code of the worker of the appointment. Null when nobody is assigned. */
+  workerCode: string | null;
+}
+
 export default function TicketCreate({
   onClose,
   onCreated,
   onOpenTicket,
   embedded = false,
+  origin,
 }: {
   onClose: () => void;
   /** The server-assigned key of the new ticket, so the caller can open it. */
@@ -62,12 +72,14 @@ export default function TicketCreate({
    *  opening another for the same customer and car. */
   onOpenTicket?: (key: string) => void;
   embedded?: boolean;
+  /** Given when the ticket is opened from an appointment of the diary. */
+  origin?: TicketOrigin;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { tickets, addTicket } = useTicketsStore();
 
-  const [form, setForm] = useState<TicketForm>(EMPTY_FORM);
+  const [form, setForm] = useState<TicketForm>((): TicketForm => ({ ...EMPTY_FORM, ...origin?.initialForm }));
   const [works, setWorks] = useState<TicketWork[]>([]);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
@@ -166,6 +178,37 @@ export default function TicketCreate({
       .catch(() => {});
   };
 
+  /**
+   * A ticket that opens from an appointment starts with a customer and a plate.
+   * The appointment keeps the name and the phone only. Thus the form reads the
+   * rest of the customer record and the details of the car one time, as if a
+   * person picked the customer and typed the plate.
+   */
+  const fillKnownPlateRef = useRef<() => void>(fillKnownPlate);
+  useEffect((): void => {
+    fillKnownPlateRef.current = fillKnownPlate;
+  });
+  useEffect((): void => {
+    const customerId: string | null = origin?.initialForm.customerId ?? null;
+    if (!origin) {
+      return;
+    }
+
+    const readCustomer: Promise<void> = customerId === null
+      ? Promise.resolve()
+      : getCustomer(customerId)
+        .then((customer: CustomerWithVehicles | null): void => {
+          if (customer) {
+            fillCustomer(customer);
+          }
+        })
+        .catch((): void => {});
+
+    void readCustomer.then((): void => fillKnownPlateRef.current());
+    /** The origin does not change while the form is open. The effect runs one time. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* This customer's car already has a work order open — anything not yet
      closed, and closed means paid AND billed. Allowed, but asked about on
      save: usually it is the same car being opened twice. A paid ticket's bill
@@ -220,7 +263,7 @@ export default function TicketCreate({
     }
     setSaving(true);
     try {
-      const key = await addTicket(buildNewTicket({ form, works, existing: tickets }));
+      const key = await addTicket(withOrigin(buildNewTicket({ form, works, existing: tickets }), origin));
       onCreated(key);
     } catch (e: any) {
       Alert.alert(t('create.saveFailed'), e?.message ?? t('create.saveFailedBody'));
@@ -348,6 +391,18 @@ export default function TicketCreate({
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+/**
+ * The ticket with the link to its appointment and the worker of the appointment.
+ * The data layer writes the link after the server gives the ticket its number.
+ */
+function withOrigin(ticket: Ticket, origin: TicketOrigin | undefined): Ticket {
+  if (!origin) {
+    return ticket;
+  }
+
+  return { ...ticket, appointmentId: origin.appointmentId, who: origin.workerCode };
 }
 
 /* The customers this form can be talking about, asked of the database: the ones

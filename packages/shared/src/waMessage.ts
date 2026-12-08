@@ -23,6 +23,7 @@ import {
 import type { TicketPhoto } from './db';
 import { money } from './money';
 import { OTHER_PAY_METHOD, payMethod, payMethodHe } from './payment';
+import { RLM, rtlLines as rtl } from './rtlText';
 import type { Ticket } from './types';
 
 /** 050-1234567 → 972501234567. WhatsApp wants digits only, with a country code. */
@@ -79,27 +80,8 @@ const photoLines = (photos: readonly TicketPhoto[]): string[] => {
   ];
 };
 
-/* Right to left, whatever the names are written in.
-
-   WhatsApp sets each line's direction from its first letter. Every line here
-   starts in Hebrew - until a garage names a part "Castrol 5W30" or a work "BMW
-   service", and that line turns left to right, the bullet jumps to the far
-   side and the price lands next to it. Inside a line the same rule bites again:
-   a price after an English name is read as part of the English and is placed
-   at the wrong end of it.
-
-   RLM (U+200F) is an invisible letter that counts as Hebrew. One at the start
-   of every line fixes the line's direction; one before each " - " that follows
-   a name keeps the price on the left of it. A link is left bare - a line that
-   is nothing but a URL is left to right by nature, and a mark glued to its
-   front risks the chat app no longer seeing a link. */
-const RLM = '\u200F';
 /** Between a name a garage typed and the price after it. */
 const SEP = ` ${RLM}- `;
-
-const isLink = (line: string) => /^https?:\/\//.test(line);
-const rtl = (lines: string[]): string =>
-  lines.map((l) => (l && !isLink(l) ? RLM + l : l)).join('\n');
 
 /* WhatsApp's bold is *text*, and it holds only when the opening star follows a
    space (or starts the line) and the closing one is followed by a space or the

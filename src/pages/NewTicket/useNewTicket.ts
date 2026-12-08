@@ -8,28 +8,12 @@ import {
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isConfigured } from '../../lib/supabase';
-import { useDebouncedValue } from '../../lib/useDebouncedValue';
+import { useServerAnswer } from '../../lib/useServerAnswer';
 
 /* How many customers one search brings back to pick the shortcut list from.
    More than the list shows, because one page is split three ways: by name or
    phone, by plate, and the rest of a household. */
 const SEARCH_FETCH = 20;
-
-/** A query sent once typing pauses, its answer kept only if it is still the
- *  question: a slow reply to "ab" must not land after the one to "abc". */
-function useServerAnswer<T>(key: string, ask: (key: string) => Promise<T>, empty: T): T {
-  const settled = useDebouncedValue(key);
-  const [answer, setAnswer] = useState<{ key: string; value: T }>({ key: '', value: empty });
-  useEffect(() => {
-    if (!isConfigured || !settled) return;
-    let alive = true;
-    ask(settled).then((value) => { if (alive) setAnswer({ key: settled, value }); }).catch(() => {});
-    return () => { alive = false; };
-    // `ask` is a module-level function at every call site.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settled]);
-  return key && answer.key === key ? answer.value : empty;
-}
 
 const NO_CUSTOMERS: CustomerWithVehicles[] = [];
 const NONE: Customer[] = [];
@@ -150,12 +134,19 @@ export interface UseNewTicketOptions {
   /** Reports whether anything has been entered yet, up to the shell, which asks
    *  before any exit discards it. See app/useLeaveGuard. */
   onDirtyChange?: (started: boolean) => void;
+  /**
+   * The values that the form starts with, when it is opened from an appointment.
+   * The form reads them one time, when it opens.
+   */
+  initial?: Partial<TicketForm>;
+  /** The appointment that the new ticket is linked to after the save. */
+  appointmentId?: string;
 }
 
 export function useNewTicket({
-  tickets, setTickets, onDone, onOpenTicket, onDirtyChange,
+  tickets, setTickets, onDone, onOpenTicket, onDirtyChange, initial, appointmentId,
 }: UseNewTicketOptions) {
-  const [form, setForm] = useState<TicketForm>(emptyForm);
+  const [form, setForm] = useState<TicketForm>((): TicketForm => ({ ...emptyForm, ...initial }));
   /** The form as last rendered, for answers that arrive after a pause. */
   const formRef = useRef(form);
   useEffect(() => { formRef.current = form; }, [form]);
@@ -307,6 +298,32 @@ export function useNewTicket({
   }, [fillCustomer, form.licensePlate]);
 
   const pickOwner = useCallback((o: PlateOwner) => fillCustomer(o.customer), [fillCustomer]);
+
+  /**
+   * A form that opens from an appointment has a customer and a plate already.
+   * The form then gets the rest by itself, one time: the full customer record
+   * and the details of the car. A person does not have to leave the plate
+   * field for that.
+   */
+  const hasFilledFromInitial = useRef<boolean>(false);
+  useEffect((): void => {
+    if (hasFilledFromInitial.current || !initial) {
+      return;
+    }
+    hasFilledFromInitial.current = true;
+
+    if (initial.customerId && isConfigured) {
+      void getCustomer(initial.customerId)
+        .then((customer): void => {
+          if (customer && formRef.current.customerId === customer.id) {
+            fillCustomer(customer);
+          }
+        })
+        .catch((): void => {});
+    }
+
+    fillKnownPlate();
+  }, [fillCustomer, fillKnownPlate, initial]);
 
   /** Picking by plate: the owner, and that car — not a question about which of
    *  their cars it was. */
@@ -487,6 +504,8 @@ export function useNewTicket({
       vehicleCode: form.vehicleCode,
       notes: form.details || undefined,
       createdAt: new Date().toLocaleDateString('he-IL'),
+      /** In transit: createTicket links the appointment after the ticket has its key. */
+      ...(appointmentId ? { appointmentId } : {}),
     };
 
     setTickets((prev) => [ticket, ...prev]);
@@ -495,7 +514,7 @@ export function useNewTicket({
     onDirtyChange?.(false);
     onDone();
     return true;
-  }, [canSave, form, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
+  }, [appointmentId, canSave, form, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
 
   /** "Open another one" — the question is answered, save as asked. */
   const confirmOpenAnother = useCallback(() => {

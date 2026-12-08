@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  IconBoard, IconBox, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
+  IconBoard, IconBox, IconCalendar, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
   IconPin, IconReports, IconSignOut, IconToolbox, IconWrench,
 } from '../icons';
 
@@ -11,6 +11,7 @@ import {
    has no way in, which is the point — one place to add a screen. */
 export const NAV_ITEMS = [
   { key: 'nav.board', path: '/', Icon: IconBoard },
+  { key: 'nav.schedule', path: '/schedule', Icon: IconCalendar },
   { key: 'nav.invoices', path: '/invoices', Icon: IconDoc },
   { key: 'nav.expenses', path: '/expenses', Icon: IconCard },
   { key: 'nav.suppliers', path: '/suppliers', Icon: IconBox },

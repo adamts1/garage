@@ -151,6 +151,14 @@ export interface Ticket {
    *  billed, never on the board. listTickets leaves these out; a car's page
    *  loads them with listCarLegacyHistory. */
   legacy?: { source: string; number: string } | null;
+
+  /**
+   * The appointment that this new ticket was opened from.
+   * It is in transit only: createTicket reads it to link the two, and no
+   * column of tickets holds it. A ticket that was read from the database
+   * never has it.
+   */
+  appointmentId?: string;
 }
 
 export const isCancelled = (t: Pick<Ticket, 'st'>): boolean => t.st === 'cancelled';
