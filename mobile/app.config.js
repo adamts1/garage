@@ -26,7 +26,7 @@ module.exports = {
     // across variants so both keep reporting into the same EAS project.
     slug: 'garage-mobile',
     name: IS_PROD ? 'Garagiox' : 'Garagiox (Staging)',
-    version: '1.0.0',
+    version: '1.1.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
