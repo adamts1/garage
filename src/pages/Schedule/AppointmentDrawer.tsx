@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { DatePicker } from '../../components/DatePicker';
 import { Field, SelectField, TextAreaField, TextField, type FieldIds } from '../../components/Field';
+import { fieldStyles } from '../../components/Field/Field';
 import Modal from '../../components/Modal/Modal';
 import { Pill } from '../../components/Pill';
 import { STATUS_LABEL_KEYS, STATUS_TONES } from '../../features/appointments';
@@ -52,6 +53,10 @@ function TimeSection({ state, isReadOnly }: SectionProps) {
   const { t } = useTranslation();
   const { form, setValue } = state;
   const dayProblem: string | undefined = problemText(state, AppointmentFormProblem.Day, t);
+  const durationProblem: string | undefined = problemText(state, AppointmentFormProblem.Duration, t);
+  const durationClass: string = [fieldStyles.control, styles.durationInput, durationProblem ? fieldStyles.invalid : '']
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
@@ -88,34 +93,40 @@ function TimeSection({ state, isReadOnly }: SectionProps) {
         />
       </div>
 
-      <div className={styles.durationRow}>
-        <TextField
-          dense
-          type="number"
-          min={5}
-          step={5}
-          label="appointments.fields.duration"
-          required
-          disabled={isReadOnly}
-          value={Number.isNaN(form.durationMinutes) ? '' : form.durationMinutes}
-          error={problemText(state, AppointmentFormProblem.Duration, t)}
-          onChange={(event): void => setValue('durationMinutes', event.target.valueAsNumber)}
-        />
-        {!isReadOnly && (
-          <div className={styles.chips}>
-            {APPOINTMENT_DURATIONS.map((minutes: number) => (
-              <button
-                key={minutes}
-                type="button"
-                className={`${styles.chip}${form.durationMinutes === minutes ? ` ${styles.chipOn}` : ''}`}
-                onClick={(): void => setValue('durationMinutes', minutes)}
-              >
-                {t('appointments.minutes', { count: minutes })}
-              </button>
-            ))}
+      {/**
+        * The number and the chips are one field under one label.
+        * Thus the chips stand on the line of the number and do not go under it.
+        */}
+      <Field dense label="appointments.fields.duration" required disabled={isReadOnly} error={durationProblem}>
+        {(field: FieldIds) => (
+          <div className={styles.durationRow}>
+            <input
+              {...field.controlProps}
+              type="number"
+              min={5}
+              step={5}
+              inputMode="numeric"
+              className={durationClass}
+              value={Number.isNaN(form.durationMinutes) ? '' : form.durationMinutes}
+              onChange={(event): void => setValue('durationMinutes', event.target.valueAsNumber)}
+            />
+            {!isReadOnly && (
+              <div className={styles.chips}>
+                {APPOINTMENT_DURATIONS.map((minutes: number) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className={`${styles.chip}${form.durationMinutes === minutes ? ` ${styles.chipOn}` : ''}`}
+                    onClick={(): void => setValue('durationMinutes', minutes)}
+                  >
+                    {t('appointments.minutes', { count: minutes })}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </Field>
     </>
   );
 }
