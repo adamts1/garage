@@ -22,9 +22,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const sumOf = (lines: readonly StandaloneLine[]) => lines.reduce((s, l) => s + l.qty * l.unit_price, 0);
 const whole = (q: number) => Number.isInteger(q);
 
-export interface InclVatResult {
+export interface InclVatResult<Line extends StandaloneLine = StandaloneLine> {
   /** Pre-VAT lines for the document. */
-  lines: StandaloneLine[];
+  lines: Line[];
   /** What was typed, VAT included. */
   gross: number;
   subtotal: number;
@@ -32,14 +32,21 @@ export interface InclVatResult {
   total: number;
 }
 
-export function inclVatLines(lines: readonly StandaloneLine[], vatRate: number = VAT): InclVatResult {
+/**
+ * The lines keep their own other fields, so a caller can find the row each
+ * line came from. A split line gives two lines with the same fields.
+ */
+export function inclVatLines<Line extends StandaloneLine>(
+  lines: readonly Line[],
+  vatRate: number = VAT,
+): InclVatResult<Line> {
   const gross = round2(sumOf(lines));
   if (!(gross > 0)) return { lines: [...lines], gross, subtotal: 0, vat: 0, total: 0 };
   const net = finalNet(gross, vatRate);
   const ratio = net / sumOf(lines);
-  const out: StandaloneLine[] = lines.map((l) => ({ ...l, unit_price: round2(l.unit_price * ratio) }));
+  const out: Line[] = lines.map((l) => ({ ...l, unit_price: round2(l.unit_price * ratio) }));
 
-  const largest = (ok: (l: StandaloneLine) => boolean) => {
+  const largest = (ok: (l: Line) => boolean) => {
     let best = -1;
     out.forEach((l, i) => { if (ok(l) && (best < 0 || l.qty * l.unit_price > out[best].qty * out[best].unit_price)) best = i; });
     return best;
@@ -75,7 +82,7 @@ export function inclVatLines(lines: readonly StandaloneLine[], vatRate: number =
   const start = round2(net - sumOf(out.filter((_, i) => i !== carrier)));
   const frac = largest((l) => !whole(l.qty));
   const fracAt = frac >= 0 && frac !== carrier ? frac : -1;
-  let best: StandaloneLine[] | null = null;
+  let best: Line[] | null = null;
   for (let f = -2; f <= 2; f++) {
     if (f !== 0 && fracAt < 0) continue;
     for (let c = -5; c <= 5; c++) {

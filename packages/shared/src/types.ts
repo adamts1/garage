@@ -185,6 +185,15 @@ export const isCancelled = (t: Pick<Ticket, 'st'>): boolean => t.st === 'cancell
  * back in the archive the next morning with nothing else about it changed. */
 export const ARCHIVE_AFTER_DAYS = 1;
 
+/**
+ * The number of a ticket as people say it: "46" for the key "GAR-46".
+ * The board, the ticket page and the documents show this number.
+ */
+export function ticketNumber(key: string): string {
+  const parts: string[] = key.split('-');
+  return parts[parts.length - 1] || key;
+}
+
 /** Midnight at the start of the day `d` falls in, in the garage's own timezone
  *  — which is the browser's, and is what "the next morning" has to mean. */
 const startOfDay = (d: Date): Date =>

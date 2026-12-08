@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { COLUMNS, isArchived, isCancelled, type Status, type Ticket } from '@garage/shared';
+import { COLUMNS, isArchived, isCancelled, ticketNumber, type Status, type Ticket } from '@garage/shared';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, rtl, s } from '../../lib/theme';
 import { TodayStrip } from '../appointments/TodayStrip';
@@ -226,18 +226,27 @@ function TicketCard({
       ]}
     >
       <View style={{ alignItems: 'flex-end', gap: 8 }}>
-        {/* the vehicle number, shown like a license plate */}
-        <View
-          style={{
-            backgroundColor: C.sand,
-            paddingHorizontal: 14,
-            paddingVertical: 7,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: 1 }}>
-            {ticket.plate || t('common.none')}
+        {/**
+          * The ticket number is next to the plate. People ask for a car by
+          * its ticket number, and the web board shows the same number.
+          */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.mist }}>
+            #{ticketNumber(ticket.k)}
           </Text>
+          {/* the vehicle number, shown like a license plate */}
+          <View
+            style={{
+              backgroundColor: C.sand,
+              paddingHorizontal: 14,
+              paddingVertical: 7,
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: 1 }}>
+              {ticket.plate || t('common.none')}
+            </Text>
+          </View>
         </View>
         <Text style={[rtl, { fontSize: 17, fontWeight: '600', color: C.slate }]}>
           {ticket.car || t('tickets.unnamedCar')}
