@@ -163,7 +163,11 @@
         "paid": "שולם",
         "credited": "זוכה",
         "open": "יתרה",
-        "creditsDocument": "זיכוי על"
+        "creditsDocument": "זיכוי על",
+        "received": "התקבל",
+        "refunded": "הוחזר",
+        "netReceived": "נטו",
+        "refundMethod": "אופן ההחזר"
       },
       "kpi": {
         "billed": "סך חיוב",
@@ -175,7 +179,7 @@
         "credited": "זיכויים",
         "creditedSub": "חשבוניות זיכוי בתקופה",
         "received": "התקבל",
-        "receivedSub": "כל הכסף שנכנס בתקופה",
+        "receivedSub": "הוחזרו {{refunded}} · נטו {{net}}",
         "openBalance": "יתרה פתוחה",
         "openBalanceSub": "חוב על חשבוניות המס של התקופה"
       },
@@ -184,19 +188,25 @@
       "totalReceived": "סה״כ התקבל:",
       "totalBilled": "סה״כ חויב:",
       "totalOpen": "יתרה פתוחה:",
-      "totalCredited": "סה״כ זיכויים:",
       "emptyReceived": "לא התקבל כסף בתקופה הזו",
       "emptyReceipts": "אין קבלות בתקופה הזו",
       "emptyOpenInvoices": "לא הופקו חשבוניות מס בתקופה הזו",
-      "emptyCredits": "לא הופקו זיכויים בתקופה הזו",
       "sections": {
         "byMethod": "הכנסות לפי אמצעי תשלום",
         "receipts": "קבלות וחשבוניות מס-קבלה",
         "openInvoices": "חשבוניות מס (חשבון פתוח)",
-        "credits": "חשבוניות זיכוי"
+        "otherCredits": "זיכויים על חשבוניות מתקופות אחרות"
       },
       "methods": {
         "unrecorded": "לא צוין"
+      },
+      "totalRefunded": "הוחזר:",
+      "totalNet": "נטו:",
+      "otherPeriod": "(בתקופה אחרת)",
+      "refund": {
+        "method": "הוחזר: {{method}}",
+        "debtReduction": "הקטנת חוב - לא הוחזר כסף",
+        "unknown": "אופן ההחזר לא צוין"
       }
     },
     "obligo": {
@@ -527,7 +537,18 @@
     "restOtherwise": "את היתרה, {{rest}}, יש להחזיר בדרך אחרת.",
     "cardUnresolved": "החזר קודם לכרטיס הזה עדיין לא אושר מול חברת הסליקה. יש לבדוק אותו לפני החזר נוסף.",
     "confirmRefund": "החזר לכרטיס והפק חשבונית זיכוי",
-    "doneRefunded": "הוחזרו {{refunded}} לכרטיס · הופקה חשבונית זיכוי {{docnum}} על {{amount}}"
+    "doneRefunded": "הוחזרו {{refunded}} לכרטיס · הופקה חשבונית זיכוי {{docnum}} על {{amount}}",
+    "refundMethod": "אופן ההחזר",
+    "refundMethodHint": "איך הכסף מוחזר ללקוח. יופיע בדוח ההכנסות",
+    "refundFixed": {
+      "card": "החשבונית שולמה בכרטיס אשראי, לכן ההחזר יהיה לכרטיס האשראי.",
+      "debt_reduction": "לא יוחזר כסף: הזיכוי מקטין את החוב של הלקוח על החשבונית.",
+      "cash": "ההחזר יהיה במזומן.",
+      "bit": "ההחזר יהיה בביט / פייבוקס.",
+      "bank_transfer": "ההחזר יהיה בהעברה בנקאית.",
+      "cheque": "ההחזר יהיה בצ׳ק.",
+      "other": "ההחזר יהיה באמצעי אחר."
+    }
   },
   "ticket": {
     "title": "כרטיס עבודה #{{number}}",

@@ -15,15 +15,18 @@
  */
 
 import {
+  DEBT_REDUCTION,
   PAY_METHODS,
   creditedTotal,
   isBill,
   owedRemainder,
   paidTotal,
   payMethod,
+  refundMethodOf,
   type Invoice,
   type InvoiceDocType,
   type PayMethod,
+  type RefundMethod,
 } from '@garage/shared';
 import { localDay } from './localDay';
 
@@ -64,12 +67,33 @@ export interface MethodAmount {
   amount: number;
 }
 
-/** The money that arrived by one payment method in the period. */
+/** The money that arrived and went back by one payment method in the period. */
 export interface MethodLine {
   method: IncomeMethod;
   /** The number of payments, not the number of documents. */
   count: number;
-  amount: number;
+  received: number;
+  /** The credit notes of the period that gave money back by this method. */
+  refunded: number;
+  net: number;
+}
+
+/** A credit note, as the report shows it under its bill. */
+export interface CreditLine {
+  note: Invoice;
+  /** Null when neither the note nor the bill tells the method. */
+  method: RefundMethod | null;
+  /**
+   * False for a note from another period. The bill shows all its notes,
+   * but only the notes of the period count in the totals.
+   */
+  isInPeriod: boolean;
+}
+
+/** A money document of the period and the credit notes against it. */
+export interface ReceiptRow {
+  invoice: Invoice;
+  credits: CreditLine[];
 }
 
 /** The documents of one type in the period. */
@@ -89,11 +113,13 @@ export interface OpenInvoiceRow {
   paid: number;
   credited: number;
   open: number;
+  credits: CreditLine[];
 }
 
-/** A credit note of the period and the bill that it corrects. */
+/** A credit note of the period whose bill is not in the lists of the period. */
 export interface CreditRow {
   note: Invoice;
+  method: RefundMethod | null;
   /** Null when the bill is not in the list, or the note is older than the link. */
   original: Invoice | null;
 }
@@ -107,6 +133,9 @@ export interface IncomeTotals {
   billedVat: number;
   /** All money that arrived: tax invoice-receipts and receipts. */
   received: number;
+  /** The money that went back. A credit that only lowers a debt is not in it. */
+  refunded: number;
+  receivedNet: number;
   /** The sum of the credit notes, including VAT. */
   credited: number;
   /** What the customers still owe today on the tax invoices of the period. */
@@ -117,11 +146,14 @@ export interface IncomeSummary {
   totals: IncomeTotals;
   methodLines: MethodLine[];
   /** The documents that record money that arrived, newest first. */
-  receipts: Invoice[];
+  receipts: ReceiptRow[];
   /** The tax invoices of the period, newest first. */
   openInvoices: OpenInvoiceRow[];
-  /** The credit notes of the period, newest first. */
-  credits: CreditRow[];
+  /**
+   * The credit notes of the period whose bill is from another period, newest first.
+   * The other notes of the period show under their bills.
+   */
+  otherCredits: CreditRow[];
   documentLines: DocumentTypeLine[];
 }
 
@@ -192,20 +224,53 @@ export function moneyInParts(invoice: Invoice): MethodAmount[] {
   }];
 }
 
-function sumMethodLines(receipts: readonly Invoice[]): MethodLine[] {
+/**
+ * Gives the method row of a refund, or null when no money went back.
+ * A refund without a known method goes to the "not recorded" row.
+ */
+function refundRow(method: RefundMethod | null): IncomeMethod | null {
+  if (method === DEBT_REDUCTION) {
+    return null;
+  }
+
+  return method ?? UNRECORDED_METHOD;
+}
+
+function sumMethodLines(receipts: readonly Invoice[], refunds: readonly CreditLine[]): MethodLine[] {
   const parts: MethodAmount[] = receipts.flatMap(moneyInParts);
 
   return METHOD_ORDER
     .map((method) => {
       const ofMethod: MethodAmount[] = parts.filter((part) => part.method === method);
+      const received: number = roundMoney(ofMethod.reduce((sum, part) => sum + part.amount, 0));
+      const refunded: number = sumOf(
+        refunds.filter((line) => refundRow(line.method) === method).map((line) => line.note),
+        (note) => note.total,
+      );
 
       return {
         method,
         count: ofMethod.length,
-        amount: roundMoney(ofMethod.reduce((sum, part) => sum + part.amount, 0)),
+        received,
+        refunded,
+        net: roundMoney(received - refunded),
       };
     })
-    .filter((line) => line.count > 0);
+    .filter((line) => line.count > 0 || line.refunded > 0);
+}
+
+function buildCreditLine(note: Invoice, allInvoices: readonly Invoice[], range: DateRange): CreditLine {
+  return {
+    note,
+    method: refundMethodOf(note, allInvoices),
+    isInPeriod: isInRange(note, range),
+  };
+}
+
+/** Gives all the credit notes of one bill, newest first, from every period. */
+function creditLinesOf(bill: Invoice, allInvoices: readonly Invoice[], range: DateRange): CreditLine[] {
+  return sortNewestFirst(allInvoices.filter((invoice) => invoice.docType === 'credit_note' && invoice.creditsInvoiceId === bill.id))
+    .map((note) => buildCreditLine(note, allInvoices, range));
 }
 
 function sumDocumentLines(documents: readonly Invoice[]): DocumentTypeLine[] {
@@ -224,12 +289,13 @@ function sumDocumentLines(documents: readonly Invoice[]): DocumentTypeLine[] {
     .filter((line) => line.count > 0);
 }
 
-function buildOpenInvoiceRow(invoice: Invoice, allInvoices: readonly Invoice[]): OpenInvoiceRow {
+function buildOpenInvoiceRow(invoice: Invoice, allInvoices: readonly Invoice[], range: DateRange): OpenInvoiceRow {
   return {
     invoice,
     paid: paidTotal(invoice, allInvoices),
     credited: creditedTotal(invoice, allInvoices),
     open: owedRemainder(invoice, allInvoices),
+    credits: creditLinesOf(invoice, allInvoices, range),
   };
 }
 
@@ -238,6 +304,7 @@ function buildCreditRow(note: Invoice, allInvoices: readonly Invoice[]): CreditR
 
   return {
     note,
+    method: refundMethodOf(note, allInvoices),
     original: original ?? null,
   };
 }
@@ -263,24 +330,45 @@ export function summarise(allInvoices: readonly Invoice[], range: DateRange): In
 
   const openInvoices: OpenInvoiceRow[] = documents
     .filter((invoice) => invoice.docType === 'tax_invoice')
-    .map((invoice) => buildOpenInvoiceRow(invoice, allInvoices));
+    .map((invoice) => buildOpenInvoiceRow(invoice, allInvoices, range));
+
+  const receiptRows: ReceiptRow[] = sortNewestFirst(receipts).map((invoice) => ({
+    invoice,
+    credits: creditLinesOf(invoice, allInvoices, range),
+  }));
+
+  /**
+   * A credit note shows under its bill when the bill is in a list of the period.
+   * The other credit notes of the period get their own list.
+   */
+  const listedBillIds: Set<string> = new Set(bills.map((bill) => bill.id));
+  const refunds: CreditLine[] = creditNotes.map((note) => buildCreditLine(note, allInvoices, range));
+  const refunded: number = sumOf(
+    refunds.filter((line) => refundRow(line.method) !== null).map((line) => line.note),
+    (note) => note.total,
+  );
+  const received: number = roundMoney(receipts.flatMap(moneyInParts).reduce((sum, part) => sum + part.amount, 0));
 
   const totals: IncomeTotals = {
     billsGross: sumOf(bills, (invoice) => invoice.total),
     billed: roundMoney(sumOf(bills, (invoice) => invoice.total) - sumOf(creditNotes, (invoice) => invoice.total)),
     billedNet: roundMoney(sumOf(bills, (invoice) => invoice.subtotal) - sumOf(creditNotes, (invoice) => invoice.subtotal)),
     billedVat: roundMoney(sumOf(bills, (invoice) => invoice.vat) - sumOf(creditNotes, (invoice) => invoice.vat)),
-    received: roundMoney(receipts.flatMap(moneyInParts).reduce((sum, part) => sum + part.amount, 0)),
+    received,
+    refunded,
+    receivedNet: roundMoney(received - refunded),
     credited: sumOf(creditNotes, (invoice) => invoice.total),
     openBalance: roundMoney(openInvoices.reduce((sum, row) => sum + row.open, 0)),
   };
 
   return {
     totals,
-    methodLines: sumMethodLines(receipts),
-    receipts: sortNewestFirst(receipts),
+    methodLines: sumMethodLines(receipts, refunds),
+    receipts: receiptRows,
     openInvoices: [...openInvoices].sort((first, second) => compareNewestFirst(first.invoice, second.invoice)),
-    credits: sortNewestFirst(creditNotes).map((note) => buildCreditRow(note, allInvoices)),
+    otherCredits: sortNewestFirst(creditNotes)
+      .filter((note) => note.creditsInvoiceId === null || !listedBillIds.has(note.creditsInvoiceId))
+      .map((note) => buildCreditRow(note, allInvoices)),
     documentLines: sumDocumentLines(documents),
   };
 }

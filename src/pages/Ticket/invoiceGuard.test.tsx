@@ -227,7 +227,7 @@ describe('crediting a customer', () => {
     await act(async () => { type(/סכום לזיכוי/, '1180'); });
     await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
 
-    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false);
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, 'cash');
   });
 
   it('credits part of the bill, with the reason typed on it', async () => {
@@ -238,7 +238,31 @@ describe('crediting a customer', () => {
     });
     await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
 
-    expect(creditInvoice).toHaveBeenCalledWith('inv1', 300, 'החלק הוחזר', false);
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 300, 'החלק הוחזר', false, 'cash');
+  });
+
+  /**
+   * The money of a card sale goes back only to the card.
+   * Thus the dialog does not ask, and the credit names the card.
+   */
+  it('refunds a bill paid by card to the card, without a question', async () => {
+    listInvoices.mockResolvedValue([invoice({ payMethod: 'card' })]);
+    await openCredit();
+
+    expect(screen.getByText(/ההחזר יהיה לכרטיס האשראי/)).toBeTruthy();
+    expect(screen.queryByLabelText(/אופן ההחזר/)).toBeNull();
+
+    await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, 'card');
+  });
+
+  it('sends the refund method that the user selects', async () => {
+    await openCredit();
+    await act(async () => { type(/אופן ההחזר/, 'bit'); });
+    await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, 'bit');
   });
 
   /* The server refuses this too — it is the only place the answer is

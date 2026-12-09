@@ -42,6 +42,7 @@ function makeDocument(override: Partial<Invoice>): Invoice {
     cancelledBy: null,
     creditsInvoiceId: null,
     paysInvoiceId: null,
+    refundMethod: null,
     createdAt: '2026-08-05T10:00:00.000Z',
     ...override,
   };
@@ -92,7 +93,8 @@ describe('summarise: billed', () => {
 
     expect(summary.totals.billed).toBe(0);
     expect(summary.totals.billedVat).toBe(0);
-    expect(summary.credits[0].original?.id).toBe(bill.id);
+    expect(summary.receipts[0].credits[0].note.id).toBe(note.id);
+    expect(summary.otherCredits).toEqual([]);
   });
 
   it('keeps the bill in its own month when the credit note is in a later month', () => {
@@ -143,8 +145,8 @@ describe('summarise: received by payment method', () => {
 
     expect(summary.totals.received).toBe(150);
     expect(summary.methodLines).toEqual([
-      { method: 'cash', count: 1, amount: 100 },
-      { method: 'card', count: 1, amount: 50 },
+      { method: 'cash', count: 1, received: 100, refunded: 0, net: 100 },
+      { method: 'card', count: 1, received: 50, refunded: 0, net: 50 },
     ]);
   });
 
@@ -162,8 +164,8 @@ describe('summarise: received by payment method', () => {
     ], ALL);
 
     expect(summary.methodLines).toEqual([
-      { method: 'cash', count: 2, amount: 150 },
-      { method: 'card', count: 1, amount: 200 },
+      { method: 'cash', count: 2, received: 150, refunded: 0, net: 150 },
+      { method: 'card', count: 1, received: 200, refunded: 0, net: 200 },
     ]);
   });
 
@@ -227,6 +229,93 @@ describe('summarise: tax invoices on open account', () => {
   });
 });
 
+describe('summarise: refunds under their bills', () => {
+  it('takes a refund off the method that the note records', () => {
+    const bill: Invoice = makeDocument({ payMethod: 'cash', total: 500 });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      total: 200,
+      creditsInvoiceId: bill.id,
+      refundMethod: 'bit',
+    });
+
+    const summary = summarise([bill, note], ALL);
+
+    expect(summary.methodLines).toEqual([
+      { method: 'cash', count: 1, received: 500, refunded: 0, net: 500 },
+      { method: 'bit', count: 0, received: 0, refunded: 200, net: -200 },
+    ]);
+    expect(summary.totals.refunded).toBe(200);
+    expect(summary.totals.receivedNet).toBe(300);
+    expect(summary.receipts[0].credits[0].method).toBe('bit');
+  });
+
+  it('gives an old note on a card bill the card as its method', () => {
+    const bill: Invoice = makeDocument({ payMethod: 'card' });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      creditsInvoiceId: bill.id,
+    });
+
+    expect(summarise([bill, note], ALL).receipts[0].credits[0].method).toBe('card');
+  });
+
+  it('puts an old note on a cash bill under "not recorded"', () => {
+    const bill: Invoice = makeDocument({ payMethod: 'cash' });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      creditsInvoiceId: bill.id,
+    });
+
+    const summary = summarise([bill, note], ALL);
+
+    expect(summary.receipts[0].credits[0].method).toBeNull();
+    expect(summary.methodLines.find((line) => line.method === UNRECORDED_METHOD)?.refunded).toBe(118);
+  });
+
+  it('does not count a debt reduction as money that went back', () => {
+    const bill: Invoice = makeDocument({
+      docType: 'tax_invoice',
+      payMethod: null,
+    });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      total: 18,
+      creditsInvoiceId: bill.id,
+    });
+
+    const summary = summarise([bill, note], ALL);
+
+    expect(summary.openInvoices[0].credits[0].method).toBe('debt_reduction');
+    expect(summary.totals.refunded).toBe(0);
+    expect(summary.methodLines).toEqual([]);
+  });
+
+  it('shows a later note under the bill, but counts it only in its own period', () => {
+    const bill: Invoice = makeDocument({ issuedAt: '2026-07-20T10:00:00.000Z' });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      creditsInvoiceId: bill.id,
+      refundMethod: 'cash',
+      issuedAt: '2026-08-03T10:00:00.000Z',
+    });
+
+    const july = summarise([bill, note], { from: '2026-07-01', to: '2026-07-31' });
+    const august = summarise([bill, note], { from: '2026-08-01', to: '2026-08-31' });
+
+    expect(july.receipts[0].credits[0].isInPeriod).toBe(false);
+    expect(july.totals.refunded).toBe(0);
+    expect(august.otherCredits.map((row) => row.note.id)).toEqual([note.id]);
+    expect(august.otherCredits[0].method).toBe('cash');
+    expect(august.totals.refunded).toBe(118);
+  });
+});
+
 describe('summarise: lists and lines', () => {
   it('gives a line for each document type, and drops the empty types', () => {
     const summary = summarise([makeDocument({}), makeDocument({})], ALL);
@@ -243,7 +332,7 @@ describe('summarise: lists and lines', () => {
     const older: Invoice = makeDocument({ issuedAt: '2026-08-01T10:00:00.000Z' });
     const newer: Invoice = makeDocument({ issuedAt: '2026-08-20T10:00:00.000Z' });
 
-    expect(summarise([older, newer], ALL).receipts.map((invoice) => invoice.id)).toEqual([newer.id, older.id]);
+    expect(summarise([older, newer], ALL).receipts.map((row) => row.invoice.id)).toEqual([newer.id, older.id]);
   });
 });
 

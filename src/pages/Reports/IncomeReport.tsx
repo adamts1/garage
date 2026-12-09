@@ -1,4 +1,4 @@
-import { listInvoices, money, subscribeToInvoices, type Invoice } from '@garage/shared';
+import { DEBT_REDUCTION, listInvoices, money, subscribeToInvoices, type Invoice, type RefundMethod } from '@garage/shared';
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -18,6 +18,7 @@ import {
   moneyInParts,
   presetRange,
   summarise,
+  type CreditLine,
   type CreditRow,
   type DateRange,
   type DocumentTypeLine,
@@ -26,6 +27,7 @@ import {
   type MethodAmount,
   type MethodLine,
   type OpenInvoiceRow,
+  type ReceiptRow,
 } from './incomeRollUp';
 import { printIncomeReport } from './incomeReportDoc';
 
@@ -61,6 +63,47 @@ function partsLabel(t: TFunction, parts: readonly MethodAmount[]): string {
   }
 
   return parts.map((part) => `${methodLabel(t, part.method)} ${money(part.amount)}`).join(' + ');
+}
+
+/** Tells how the money of a credit note went back. */
+function refundLabel(t: TFunction, method: RefundMethod | null): string {
+  if (method === null) {
+    return t('reports.income.refund.unknown');
+  }
+
+  if (method === DEBT_REDUCTION) {
+    return t('reports.income.refund.debtReduction');
+  }
+
+  return t('reports.income.refund.method', { method: t(`payMethods.${method}`) });
+}
+
+/**
+ * The credit notes of one bill, under the bill's row.
+ * A note from another period shows with a mark, because the totals of this period do not count it.
+ */
+function CreditLines({ credits }: { credits: readonly CreditLine[] }): ReactElement | null {
+  const { t } = useTranslation();
+
+  if (credits.length === 0) {
+    return null;
+  }
+
+  return (
+    <ul className={styles.creditLines}>
+      {credits.map((line) => (
+        <li key={line.note.id}>
+          <span>↳ {t('invoices.docType.credit_note')} {line.note.docnum}</span>
+          <span>{dayOf(line.note.issuedAt)}</span>
+          <span className={styles.refundMethod}>{refundLabel(t, line.method)}</span>
+          {!line.isInPeriod && <span className={styles.otherPeriod}>{t('reports.income.otherPeriod')}</span>}
+          <span className={styles.open}>
+            <Amount value={-line.note.total} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** The document type and number, with a mark when a credit note took all of it. */
@@ -116,11 +159,23 @@ function MethodsSection({ summary }: { summary: IncomeSummary }): ReactElement {
       render: (line) => line.count,
     },
     {
-      key: 'amount',
-      header: 'reports.income.fields.amount',
-      sortValue: (line) => line.amount,
+      key: 'received',
+      header: 'reports.income.fields.received',
+      sortValue: (line) => line.received,
+      render: (line) => <Amount value={line.received} />,
+    },
+    {
+      key: 'refunded',
+      header: 'reports.income.fields.refunded',
+      sortValue: (line) => line.refunded,
+      render: (line) => <Amount value={line.refunded} />,
+    },
+    {
+      key: 'net',
+      header: 'reports.income.fields.netReceived',
+      sortValue: (line) => line.net,
       cellClassName: styles.amount,
-      render: (line) => <Amount value={line.amount} />,
+      render: (line) => <Amount value={line.net} />,
     },
   ];
 
@@ -134,6 +189,10 @@ function MethodsSection({ summary }: { summary: IncomeSummary }): ReactElement {
         footer={summary.methodLines.length > 0 && (
           <span className={styles.amount}>
             {t('reports.income.totalReceived')} <Amount value={summary.totals.received} />
+            {' · '}
+            {t('reports.income.totalRefunded')} <Amount value={summary.totals.refunded} />
+            {' · '}
+            {t('reports.income.totalNet')} <Amount value={summary.totals.receivedNet} />
           </span>
         )}
       />
@@ -143,40 +202,40 @@ function MethodsSection({ summary }: { summary: IncomeSummary }): ReactElement {
 
 function ReceiptsSection({ summary }: { summary: IncomeSummary }): ReactElement {
   const { t } = useTranslation();
-  const columns: Column<Invoice>[] = [
+  const columns: Column<ReceiptRow>[] = [
     {
       key: 'date',
       header: 'reports.income.fields.date',
-      sortValue: (invoice) => invoice.issuedAt,
-      render: (invoice) => dayOf(invoice.issuedAt),
+      sortValue: (row) => row.invoice.issuedAt,
+      render: (row) => dayOf(row.invoice.issuedAt),
     },
     {
       key: 'document',
       header: 'reports.income.fields.document',
-      render: (invoice) => <DocumentName invoice={invoice} />,
+      render: (row) => <DocumentName invoice={row.invoice} />,
     },
     {
       key: 'customer',
       header: 'reports.income.fields.customer',
-      sortValue: (invoice) => invoice.customerName ?? '',
-      render: (invoice) => invoice.customerName ?? '-',
+      sortValue: (row) => row.invoice.customerName ?? '',
+      render: (row) => row.invoice.customerName ?? '-',
     },
     {
       key: 'ticket',
       header: 'reports.income.fields.ticket',
-      render: (invoice) => invoice.ticketKey ?? '-',
+      render: (row) => row.invoice.ticketKey ?? '-',
     },
     {
       key: 'methods',
       header: 'reports.income.fields.method',
-      render: (invoice) => partsLabel(t, moneyInParts(invoice)),
+      render: (row) => partsLabel(t, moneyInParts(row.invoice)),
     },
     {
       key: 'amount',
       header: 'reports.income.fields.amount',
-      sortValue: (invoice) => invoice.total,
+      sortValue: (row) => row.invoice.total,
       cellClassName: styles.amount,
-      render: (invoice) => <Amount value={invoice.total} />,
+      render: (row) => <Amount value={row.invoice.total} />,
     },
   ];
 
@@ -185,8 +244,9 @@ function ReceiptsSection({ summary }: { summary: IncomeSummary }): ReactElement 
       <Table
         columns={columns}
         rows={summary.receipts}
-        rowKey={(invoice) => invoice.id}
+        rowKey={(row) => row.invoice.id}
         emptyKey="reports.income.emptyReceipts"
+        renderExpanded={(row) => (row.credits.length > 0 ? <CreditLines credits={row.credits} /> : null)}
       />
     </ReportSection>
   );
@@ -255,6 +315,7 @@ function OpenInvoicesSection({ summary }: { summary: IncomeSummary }): ReactElem
         rows={rows}
         rowKey={(row) => row.invoice.id}
         emptyKey="reports.income.emptyOpenInvoices"
+        renderExpanded={(row) => (row.credits.length > 0 ? <CreditLines credits={row.credits} /> : null)}
         footer={rows.length > 0 && (
           <span className={styles.amount}>
             {t('reports.income.totalBilled')} <Amount value={sumRows(rows, (row) => row.invoice.total)} />
@@ -267,8 +328,17 @@ function OpenInvoicesSection({ summary }: { summary: IncomeSummary }): ReactElem
   );
 }
 
-function CreditsSection({ summary }: { summary: IncomeSummary }): ReactElement {
+/**
+ * The credit notes of the period whose bill is from another period.
+ * The other notes show under their bills, thus the section is empty most of the time and then it is not shown.
+ */
+function OtherCreditsSection({ summary }: { summary: IncomeSummary }): ReactElement | null {
   const { t } = useTranslation();
+
+  if (summary.otherCredits.length === 0) {
+    return null;
+  }
+
   const columns: Column<CreditRow>[] = [
     {
       key: 'date',
@@ -293,6 +363,11 @@ function CreditsSection({ summary }: { summary: IncomeSummary }): ReactElement {
       render: (row) => (row.original === null ? '-' : <DocumentName invoice={row.original} />),
     },
     {
+      key: 'refundMethod',
+      header: 'reports.income.fields.refundMethod',
+      render: (row) => refundLabel(t, row.method),
+    },
+    {
       key: 'net',
       header: 'reports.income.fields.net',
       sortValue: (row) => row.note.subtotal,
@@ -314,17 +389,11 @@ function CreditsSection({ summary }: { summary: IncomeSummary }): ReactElement {
   ];
 
   return (
-    <ReportSection title="reports.income.sections.credits">
+    <ReportSection title="reports.income.sections.otherCredits">
       <Table
         columns={columns}
-        rows={summary.credits}
+        rows={summary.otherCredits}
         rowKey={(row) => row.note.id}
-        emptyKey="reports.income.emptyCredits"
-        footer={summary.credits.length > 0 && (
-          <span className={styles.amount}>
-            {t('reports.income.totalCredited')} <Amount value={summary.totals.credited} />
-          </span>
-        )}
       />
     </ReportSection>
   );
@@ -389,6 +458,10 @@ function SummaryCards({ summary }: { summary: IncomeSummary }): ReactElement {
       <KpiCard
         label="reports.income.kpi.received"
         sub="reports.income.kpi.receivedSub"
+        subValues={{
+          refunded: money(totals.refunded),
+          net: money(totals.receivedNet),
+        }}
         value={money(totals.received)}
         tone="ok"
         icon={<IconCard />}
@@ -542,7 +615,7 @@ export default function IncomeReport(): ReactElement {
       <MethodsSection summary={summary} />
       <ReceiptsSection summary={summary} />
       <OpenInvoicesSection summary={summary} />
-      <CreditsSection summary={summary} />
+      <OtherCreditsSection summary={summary} />
       <DocumentTypesSection summary={summary} onExport={exportSheet} />
     </>
   );

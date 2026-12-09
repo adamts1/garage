@@ -36,6 +36,7 @@ function makeDocument(override: Partial<Invoice>): Invoice {
     cancelledBy: null,
     creditsInvoiceId: null,
     paysInvoiceId: null,
+    refundMethod: null,
     createdAt: '2026-08-05T10:00:00.000Z',
     ...override,
   };
@@ -67,6 +68,7 @@ const INVOICES: Invoice[] = [
     payMethod: null,
     total: 50,
     creditsInvoiceId: 'paid-split',
+    refundMethod: 'cash',
   }),
 ];
 
@@ -113,6 +115,7 @@ describe('the income report', () => {
     expect(within(methods).getByText('מזומן')).toBeTruthy();
     expect(within(methods).getByText('כרטיס אשראי')).toBeTruthy();
     expect(within(methods).getByText('₪300.00')).toBeTruthy();
+    expect(within(methods).getAllByText('₪50.00').length).toBeGreaterThan(0);
   });
 
   it('shows the tax invoice on open account with its balance', async () => {
@@ -123,11 +126,12 @@ describe('the income report', () => {
     expect(within(openInvoices).getAllByText('₪500.00').length).toBeGreaterThan(0);
   });
 
-  it('shows the credit note with the bill that it corrects', async () => {
+  it('shows the credit note under the bill that it corrects, with the refund method', async () => {
     await renderReport();
-    const credits: HTMLElement = sectionOf('חשבוניות זיכוי');
+    const receipts: HTMLElement = sectionOf('קבלות וחשבוניות מס-קבלה');
 
-    expect(within(credits).getByText(/101/)).toBeTruthy();
+    expect(within(receipts).getByText(/חשבונית זיכוי 103/)).toBeTruthy();
+    expect(within(receipts).getByText('הוחזר: מזומן')).toBeTruthy();
   });
 
   it('opens the printed sheet', async () => {

@@ -1,9 +1,10 @@
 import {
-  cardRefundable, creditInvoice, creditableRemainder, isGarageAdmin, listInvoices, listUnissuedSales, money,
+  cardRefundable, creditInvoice, creditableRemainder, refundContext, isGarageAdmin, listInvoices, listUnissuedSales, money,
   resolveUnissuedSale, standaloneInputFrom, subscribeToInvoices, type CardRefundDone, type Invoice,
   type UnissuedSale,
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { refundDialogProps, type CreditNoteAnswer } from '../../features/ticket/CreditNoteModal';
 import { showError, showSuccess, useAppDispatch, useBusyRun, useConfirm, useModalResult, usePrompt } from '../../store';
 import { headline, netTotal } from './invoiceTotals';
 
@@ -13,7 +14,7 @@ export type DocTypeFilter = 'all' | Invoice['docType'];
 export function useInvoices() {
   const dispatch = useAppDispatch();
   const run = useBusyRun();
-  const openModal = useModalResult<{ amount: number; reason: string; refundToCard: boolean } | null>();
+  const openModal = useModalResult<CreditNoteAnswer | null>();
   const openCounterSale = useModalResult<Invoice>();
   const openRefundDoneModal = useModalResult<boolean>();
   const openTerminalCheckModal = useModalResult<boolean>();
@@ -98,6 +99,7 @@ export function useInvoices() {
            priced by the invoice it corrects. */
         vatRate: invoice.vatRate,
         ...(card ? { cardRefundable: card.amount, cardLast4: card.last4 ?? '', cardUnresolved: card.unresolved } : {}),
+        ...refundDialogProps(refundContext(invoice, invoices)),
       });
       if (!answer) return;
 
@@ -105,7 +107,7 @@ export function useInvoices() {
       try {
         // The same wait message as the ticket page (see useTicketPage's credit).
         const { cancelled, note, refunded } = await run(answer.refundToCard ? 'busy.refundingCard' : 'busy.crediting',
-          () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard));
+          () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundMethod));
         setInvoices(await listInvoices());
         /* Money that went back to a card gets the same confirmation a payment
            does — the approval is what the customer will ask for. */

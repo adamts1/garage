@@ -9,17 +9,19 @@
  * All the other printed documents of the app do the same.
  */
 
-import { esc, letterheadHtml, money, payMethodHe, type Invoice } from '@garage/shared';
+import { DEBT_REDUCTION, esc, letterheadHtml, money, payMethodHe, type Invoice, type RefundMethod } from '@garage/shared';
 import { DOC_LABEL, printDocument } from '../../lib/print';
 import {
   UNRECORDED_METHOD,
   moneyInParts,
+  type CreditLine,
   type CreditRow,
   type DateRange,
   type IncomeMethod,
   type IncomeSummary,
   type MethodAmount,
   type OpenInvoiceRow,
+  type ReceiptRow,
 } from './incomeRollUp';
 
 /** One column of a table on the sheet. */
@@ -46,6 +48,10 @@ const REPORT_CSS = `
     .rep .empty{color:#888;font-size:11.5px;padding:4px 2px}
     .rep .minus{color:#9c3236}
     .rep .void{color:#9c3236;font-size:10px;font-weight:700;white-space:nowrap}
+    .rep tr.credit td{border-bottom:1px solid #eee;padding-top:2px;color:#444;font-size:10.5px}
+    .rep tr.credit .how{font-weight:700;color:#1d2d44}
+    .rep tr.credit .other{color:#888}
+    .rep tr.has-credits td{border-bottom:0}
     .rep .kv th{width:130px}
   </style>`;
 
@@ -107,6 +113,36 @@ function documentName(invoice: Invoice): string {
   return esc(name);
 }
 
+/** Tells how the money of a credit note went back. */
+function refundLabel(method: RefundMethod | null): string {
+  if (method === null) {
+    return 'אופן ההחזר לא צוין';
+  }
+
+  if (method === DEBT_REDUCTION) {
+    return 'הקטנת חוב - לא הוחזר כסף';
+  }
+
+  return `הוחזר: ${payMethodHe(method) ?? method}`;
+}
+
+/**
+ * Gives the rows of the credit notes under one bill.
+ * The first cell is empty, thus the text starts under the document name.
+ */
+function creditRowsHtml(credits: readonly CreditLine[], columnCount: number): string {
+  return credits
+    .map((line) => {
+      const otherPeriod: string = line.isInPeriod ? '' : ' <span class="other">(בתקופה אחרת)</span>';
+      const text: string = `↳ חשבונית זיכוי ${esc(line.note.docnum)} · ${esc(dayOf(line.note.issuedAt))} · `
+        + `<span class="how">${esc(refundLabel(line.method))}</span>${otherPeriod}`;
+
+      return `<tr class="credit"><td></td><td colspan="${columnCount - 2}">${text}</td>`
+        + `<td class="n minus">${moneyCell(-line.note.total)}</td></tr>`;
+    })
+    .join('');
+}
+
 function textCell(value: string | null): string {
   return esc(value === null || value === '' ? '-' : value);
 }
@@ -119,13 +155,22 @@ function tableHtml<Row>(
   columns: readonly SheetColumn<Row>[],
   rows: readonly Row[],
   footer: readonly string[] | null,
+  creditsOf?: (row: Row) => readonly CreditLine[],
 ): string {
   const head: string = columns
     .map((column) => `<th${column.isNumber ? ' class="n"' : ''} style="width:${column.width}%">${esc(column.header)}</th>`)
     .join('');
 
   const body: string = rows
-    .map((row) => `<tr>${columns.map((column) => `<td${column.isNumber ? ' class="n"' : ''}>${column.cell(row)}</td>`).join('')}</tr>`)
+    .map((row) => {
+      const credits: readonly CreditLine[] = creditsOf?.(row) ?? [];
+      const rowClass: string = credits.length > 0 ? ' class="has-credits"' : '';
+      const cells: string = columns
+        .map((column) => `<td${column.isNumber ? ' class="n"' : ''}>${column.cell(row)}</td>`)
+        .join('');
+
+      return `<tr${rowClass}>${cells}</tr>${creditRowsHtml(credits, columns.length)}`;
+    })
     .join('');
 
   const foot: string = footer === null
@@ -164,7 +209,9 @@ function summaryHtml(summary: IncomeSummary): string {
         <section>
           <div class="sub-t">תקבולים</div>
           <table class="kv">
-            <tr><th>התקבל</th><td><b>${moneyCell(totals.received)}</b></td></tr>
+            <tr><th>התקבל</th><td>${moneyCell(totals.received)}</td></tr>
+            <tr><th>הוחזר ללקוחות</th><td class="minus">${moneyCell(totals.refunded)}</td></tr>
+            <tr><th>נטו</th><td><b>${moneyCell(totals.receivedNet)}</b></td></tr>
             <tr><th>יתרה פתוחה</th><td>${moneyCell(totals.openBalance)}</td></tr>
           </table>
         </section>
@@ -174,26 +221,36 @@ function summaryHtml(summary: IncomeSummary): string {
 
 function methodsHtml(summary: IncomeSummary): string {
   const columns: SheetColumn<IncomeSummary['methodLines'][number]>[] = [
-    { header: 'אמצעי תשלום', width: 50, cell: (line) => esc(methodLabel(line.method)) },
-    { header: 'מספר תשלומים', width: 20, isNumber: true, cell: (line) => String(line.count) },
-    { header: 'סכום', width: 30, isNumber: true, cell: (line) => moneyCell(line.amount) },
+    { header: 'אמצעי תשלום', width: 32, cell: (line) => esc(methodLabel(line.method)) },
+    { header: 'מספר תשלומים', width: 14, isNumber: true, cell: (line) => String(line.count) },
+    { header: 'התקבל', width: 18, isNumber: true, cell: (line) => moneyCell(line.received) },
+    { header: 'הוחזר', width: 18, isNumber: true, cell: (line) => moneyCell(line.refunded) },
+    { header: 'נטו', width: 18, isNumber: true, cell: (line) => `<b>${moneyCell(line.net)}</b>` },
   ];
   const count: number = summary.methodLines.reduce((sum, line) => sum + line.count, 0);
-  const table: string = tableHtml(columns, summary.methodLines, ['סה״כ', String(count), moneyCell(summary.totals.received)]);
+  const footer: string[] = [
+    'סה״כ',
+    String(count),
+    moneyCell(summary.totals.received),
+    moneyCell(summary.totals.refunded),
+    moneyCell(summary.totals.receivedNet),
+  ];
+  const table: string = tableHtml(columns, summary.methodLines, footer);
 
   return sectionHtml('הכנסות לפי אמצעי תשלום', summary.methodLines.length, table, 'לא התקבל כסף בתקופה');
 }
 
 function receiptsHtml(summary: IncomeSummary): string {
-  const columns: SheetColumn<Invoice>[] = [
-    { header: 'תאריך', width: 11, cell: (invoice) => esc(dayOf(invoice.issuedAt)) },
-    { header: 'מסמך', width: 22, cell: documentName },
-    { header: 'לקוח', width: 21, cell: (invoice) => textCell(invoice.customerName) },
-    { header: 'כרטיס', width: 9, cell: (invoice) => textCell(invoice.ticketKey) },
-    { header: 'אמצעי תשלום', width: 23, cell: (invoice) => esc(partsLabel(moneyInParts(invoice))) },
-    { header: 'סכום', width: 14, isNumber: true, cell: (invoice) => moneyCell(invoice.total) },
+  const columns: SheetColumn<ReceiptRow>[] = [
+    { header: 'תאריך', width: 11, cell: (row) => esc(dayOf(row.invoice.issuedAt)) },
+    { header: 'מסמך', width: 22, cell: (row) => documentName(row.invoice) },
+    { header: 'לקוח', width: 21, cell: (row) => textCell(row.invoice.customerName) },
+    { header: 'כרטיס', width: 9, cell: (row) => textCell(row.invoice.ticketKey) },
+    { header: 'אמצעי תשלום', width: 23, cell: (row) => esc(partsLabel(moneyInParts(row.invoice))) },
+    { header: 'סכום', width: 14, isNumber: true, cell: (row) => moneyCell(row.invoice.total) },
   ];
-  const table: string = tableHtml(columns, summary.receipts, ['סה״כ', '', '', '', '', moneyCell(summary.totals.received)]);
+  const footer: string[] = ['סה״כ התקבל', '', '', '', '', moneyCell(summary.totals.received)];
+  const table: string = tableHtml(columns, summary.receipts, footer, (row) => row.credits);
 
   return sectionHtml('קבלות וחשבוניות מס-קבלה', summary.receipts.length, table, 'אין קבלות בתקופה');
 }
@@ -221,31 +278,33 @@ function openInvoicesHtml(summary: IncomeSummary): string {
     moneyCell(summary.totals.openBalance),
   ];
 
-  return sectionHtml('חשבוניות מס (חשבון פתוח)', rows.length, tableHtml(columns, rows, footer), 'לא הופקו חשבוניות מס בתקופה');
+  const table: string = tableHtml(columns, rows, footer, (row) => row.credits);
+
+  return sectionHtml('חשבוניות מס (חשבון פתוח)', rows.length, table, 'לא הופקו חשבוניות מס בתקופה');
 }
 
-function creditsHtml(summary: IncomeSummary): string {
-  const rows: readonly CreditRow[] = summary.credits;
+/**
+ * The credit notes of the period whose bill is from another period.
+ * The other notes show under their bills, thus the section shows only when it has rows.
+ */
+function otherCreditsHtml(summary: IncomeSummary): string {
+  const rows: readonly CreditRow[] = summary.otherCredits;
+
+  if (rows.length === 0) {
+    return '';
+  }
+
   const columns: SheetColumn<CreditRow>[] = [
     { header: 'תאריך', width: 10, cell: (row) => esc(dayOf(row.note.issuedAt)) },
-    { header: 'מסמך', width: 18, cell: (row) => documentName(row.note) },
-    { header: 'לקוח', width: 18, cell: (row) => textCell(row.note.customerName) },
-    { header: 'זיכוי על', width: 21, cell: (row) => (row.original === null ? '-' : documentName(row.original)) },
+    { header: 'מסמך', width: 17, cell: (row) => documentName(row.note) },
+    { header: 'לקוח', width: 15, cell: (row) => textCell(row.note.customerName) },
+    { header: 'זיכוי על', width: 19, cell: (row) => (row.original === null ? '-' : documentName(row.original)) },
+    { header: 'אופן ההחזר', width: 17, cell: (row) => esc(refundLabel(row.method)) },
     { header: 'לפני מע״מ', width: 11, isNumber: true, cell: (row) => moneyCell(row.note.subtotal) },
-    { header: 'מע״מ', width: 10, isNumber: true, cell: (row) => moneyCell(row.note.vat) },
-    { header: 'סה״כ', width: 12, isNumber: true, cell: (row) => moneyCell(row.note.total) },
-  ];
-  const footer: string[] = [
-    'סה״כ',
-    '',
-    '',
-    '',
-    moneyCell(sumRows(rows, (row) => row.note.subtotal)),
-    moneyCell(sumRows(rows, (row) => row.note.vat)),
-    moneyCell(summary.totals.credited),
+    { header: 'סה״כ', width: 11, isNumber: true, cell: (row) => moneyCell(row.note.total) },
   ];
 
-  return sectionHtml('חשבוניות זיכוי', rows.length, tableHtml(columns, rows, footer), 'לא הופקו זיכויים בתקופה');
+  return sectionHtml('זיכויים על חשבוניות מתקופות אחרות', rows.length, tableHtml(columns, rows, null), '');
 }
 
 function documentTypesHtml(summary: IncomeSummary): string {
@@ -280,13 +339,14 @@ export function incomeReportHtml(summary: IncomeSummary, range: DateRange): stri
       ${methodsHtml(summary)}
       ${receiptsHtml(summary)}
       ${openInvoicesHtml(summary)}
-      ${creditsHtml(summary)}
+      ${otherCreditsHtml(summary)}
       ${documentTypesHtml(summary)}
     </div>
 
     <div class="foot">
       הדוח מחושב מהמסמכים שהופקו במערכת. חויב = חשבוניות מס וחשבוניות מס-קבלה בניכוי חשבוניות זיכוי.
-      התקבל = כל הכסף שנרשם בקבלות ובחשבוניות מס-קבלה. יתרה פתוחה = מה שהלקוחות חייבים היום על חשבוניות המס של התקופה.
+      התקבל = כל הכסף שנרשם בקבלות ובחשבוניות מס-קבלה. הוחזר = חשבוניות זיכוי של התקופה שהחזירו כסף ללקוח.
+      זיכוי מופיע מתחת לחשבונית שהוא מזכה. יתרה פתוחה = מה שהלקוחות חייבים היום על חשבוניות המס של התקופה.
     </div>`;
 }
 

@@ -8,7 +8,7 @@ const doc = (over: Partial<Invoice>): Invoice => ({
   customerName: null, customerIdNumber: null, customerAddress: null, customerPhone: null,
   lines: [], subtotal: 0, vatRate: 18, vat: 0, total: 1000, payMethod: null, payReference: null,
   payments: null, vehicle: null, status: 'issued', cancelledBy: null, creditsInvoiceId: null,
-  paysInvoiceId: null, createdAt: '2026-11-01T10:00:00Z', ...over,
+  paysInvoiceId: null, refundMethod: null, createdAt: '2026-11-01T10:00:00Z', ...over,
 });
 const now = new Date('2026-11-05T12:00:00Z');
 

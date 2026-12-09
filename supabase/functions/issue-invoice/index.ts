@@ -182,6 +182,11 @@ function standaloneRow(garageId: string, provider: string, key: string, r: Stand
    the package, so the list is repeated; a code outside it is refused rather
    than stored, because the column it lands in is read back as a code. */
 const PAY_METHODS = ['cash', 'card', 'bit', 'bank_transfer', 'cheque', 'other'];
+/**
+ * Mirrors REFUND_METHODS in packages/shared/src/refund.ts.
+ * The payment methods, and 'debt_reduction' for a credit that gives no money back.
+ */
+const REFUND_METHODS = [...PAY_METHODS, 'debt_reduction'];
 /* Mirrors CARD_TYPES in packages/shared/src/payment.ts. */
 const CARD_TYPES = ['visa', 'mastercard', 'amex', 'diners', 'isracard'];
 
@@ -1170,6 +1175,18 @@ Deno.serve(async (req) => {
       const reason = (body.reason as string) || 'ביטול חשבונית';
       if (!invoiceId) return json({ error: 'invoice_id required' }, 400);
 
+      /**
+       * How the money goes back, for the income report.
+       * A refund through the clearing provider always goes to the card.
+       * An old client sends no value, and the column stays null.
+       */
+      const refundMethod: string | null = body.refund_to_card === true
+        ? 'card'
+        : (typeof body.refund_method === 'string' ? body.refund_method : null);
+      if (refundMethod !== null && !REFUND_METHODS.includes(refundMethod)) {
+        return json({ error: `unknown refund_method: ${refundMethod}` }, 400);
+      }
+
       /* Money going back to a customer is an admin's call — the same line the
          database draws around repricing a work (save_ticket_works). Checked
          here rather than in the UI alone: this function is a URL, and a member
@@ -1282,6 +1299,7 @@ Deno.serve(async (req) => {
         ticket_key: inv.ticket_key,
         doc_type: 'credit_note',
         credits_invoice_id: inv.id,
+        refund_method: refundMethod,
         provider: inv.provider,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,

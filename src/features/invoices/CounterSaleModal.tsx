@@ -410,7 +410,7 @@ export default function CounterSaleModal({ props, isTop, stacked, onClose }: Mod
       subtotal, vatRate: VAT, vat, total: Math.round((subtotal + vat) * 100) / 100,
       payMethod: sale.payMethod, payReference: null, payments: null,
       vehicle: sale.plate || sale.car ? { plate: sale.plate || null, car: sale.car || null, km: null, openedAt: null, closedAt: null } : null,
-      status: 'issued', cancelledBy: null, creditsInvoiceId: null, paysInvoiceId: null, createdAt: now,
+      status: 'issued', cancelledBy: null, creditsInvoiceId: null, paysInvoiceId: null, refundMethod: null, createdAt: now,
     } as Invoice, { draft: true }));
   };
 
