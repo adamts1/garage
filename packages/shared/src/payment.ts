@@ -28,6 +28,64 @@ export const PAY_METHODS = ['cash', 'card', 'bit', 'bank_transfer', 'cheque', 'o
 
 export type PayMethod = (typeof PAY_METHODS)[number];
 
+/**
+ * The refund method of a credit that gives no money back.
+ * It only lowers what the customer still owes on a tax invoice.
+ */
+export const DEBT_REDUCTION = 'debt_reduction';
+
+/**
+ * How the money of a credit note went back: a payment method, or no money at all.
+ * The values are the methods in `invoices.refund_parts` (20261209090000).
+ */
+export const REFUND_METHODS = [...PAY_METHODS, DEBT_REDUCTION] as const;
+
+export type RefundMethod = (typeof REFUND_METHODS)[number];
+
+/** One part of a credit note: how much went back, and how. */
+export interface RefundPart {
+  method: RefundMethod;
+  /** Including VAT. */
+  amount: number;
+}
+
+/** Tells if a stored text is a refund method. */
+export function isRefundMethod(raw: unknown): raw is RefundMethod {
+  return typeof raw === 'string' && (REFUND_METHODS as readonly string[]).includes(raw);
+}
+
+/**
+ * Reads the stored parts of a credit note.
+ * A part with an unknown method or a bad amount makes the whole list unknown,
+ * because a list without that part does not add up to the note.
+ */
+export function readRefundParts(raw: unknown): RefundPart[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return null;
+  }
+
+  const parts: RefundPart[] = [];
+
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null || !('method' in item) || !('amount' in item)) {
+      return null;
+    }
+
+    const amount: number = Number(item.amount);
+
+    if (!isRefundMethod(item.method) || !Number.isFinite(amount)) {
+      return null;
+    }
+
+    parts.push({
+      method: item.method,
+      amount,
+    });
+  }
+
+  return parts;
+}
+
 /** What the collect dialog opens on: most money over a garage counter is cash. */
 export const DEFAULT_PAY_METHOD: PayMethod = 'cash';
 export const OTHER_PAY_METHOD: PayMethod = 'other';

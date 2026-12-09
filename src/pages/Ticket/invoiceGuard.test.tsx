@@ -227,7 +227,7 @@ describe('crediting a customer', () => {
     await act(async () => { type(/סכום לזיכוי/, '1180'); });
     await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
 
-    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false);
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, [{ method: 'cash', amount: 1180 }]);
   });
 
   it('credits part of the bill, with the reason typed on it', async () => {
@@ -238,7 +238,69 @@ describe('crediting a customer', () => {
     });
     await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
 
-    expect(creditInvoice).toHaveBeenCalledWith('inv1', 300, 'החלק הוחזר', false);
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 300, 'החלק הוחזר', false, [{ method: 'cash', amount: 300 }]);
+  });
+
+  /**
+   * The money of a card sale goes back only to the card.
+   * Thus the dialog does not ask, and the credit names the card.
+   */
+  it('refunds a bill paid by card to the card, without a question', async () => {
+    listInvoices.mockResolvedValue([invoice({ payMethod: 'card' })]);
+    await openCredit();
+
+    expect(screen.getByText(/יהיה לכרטיס האשראי/)).toBeTruthy();
+    expect(screen.queryByLabelText('אמצעי החזר')).toBeNull();
+
+    await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, [{ method: 'card', amount: 1180 }]);
+  });
+
+  it('sends the refund method that the user selects', async () => {
+    await openCredit();
+    await act(async () => { fireEvent.change(screen.getByLabelText('אמצעי החזר'), { target: { value: 'bit' } }); });
+    await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+    expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, [{ method: 'bit', amount: 1180 }]);
+  });
+
+  describe('a bill paid half by card and half in cash', () => {
+    const halfAndHalf = (): Invoice => invoice({
+      payMethod: null,
+      payments: [
+        { method: 'card', amount: 590 },
+        { method: 'cash', amount: 590 },
+      ],
+    });
+
+    it('offers card and cash, each for what it paid', async () => {
+      listInvoices.mockResolvedValue([halfAndHalf()]);
+      await openCredit();
+      await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+      expect(creditInvoice).toHaveBeenCalledWith('inv1', 1180, '', false, [
+        { method: 'card', amount: 590 },
+        { method: 'cash', amount: 590 },
+      ]);
+    });
+
+    it('does not let the full amount go back to the card', async () => {
+      listInvoices.mockResolvedValue([halfAndHalf()]);
+      await openCredit();
+      const amounts: HTMLElement[] = screen.getAllByLabelText('סכום להחזר');
+
+      await act(async () => {
+        fireEvent.change(amounts[0], { target: { value: '1180' } });
+      });
+      await act(async () => { screen.getAllByLabelText('הסר שורה')[1].click(); });
+
+      expect(screen.getByText(/אי אפשר להחזיר לכרטיס האשראי יותר מ/)).toBeTruthy();
+
+      await act(async () => { screen.getByText(/הפק חשבונית זיכוי/).click(); });
+
+      expect(creditInvoice).not.toHaveBeenCalled();
+    });
   });
 
   /* The server refuses this too — it is the only place the answer is

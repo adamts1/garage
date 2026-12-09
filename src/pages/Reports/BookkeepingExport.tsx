@@ -14,7 +14,7 @@ import {
   showError, showInfo, showSuccess, useAppDispatch, useBusyRun, useConfirm, usePrompt,
 } from '../../store';
 import { collectFiles, makeZip, zipName } from './bookkeepingZip';
-import { presetRange, type DateRange } from './incomeRollUp';
+import { PeriodPreset, isPeriodPreset, presetRange, type DateRange } from './incomeRollUp';
 
 /* The files the garage's bookkeeper imports — into ריווחית or חשבשבת, set per
  * garage, because the two need different files. Two cards:
@@ -35,7 +35,12 @@ import { presetRange, type DateRange } from './incomeRollUp';
 
 /* Whole periods only. A bookkeeping export is filed against a VAT period or a
    month, and "the last 30 days" is not a thing anyone reports on. */
-const PRESETS = ['thisMonth', 'lastMonth', 'thisVatPeriod', 'thisYear'] as const;
+const PRESETS: readonly PeriodPreset[] = [
+  PeriodPreset.ThisMonth,
+  PeriodPreset.LastMonth,
+  PeriodPreset.ThisVatPeriod,
+  PeriodPreset.ThisYear,
+];
 
 const SOFTWARES: readonly BookkeepingSoftware[] = ['rivhit', 'hashavshevet'];
 
@@ -107,8 +112,8 @@ export default function BookkeepingExport() {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   /* Where "send to accountant" goes. */
   const [accountantEmail, setAccountantEmailState] = useState<string | null>(null);
-  const [preset, setPreset] = useState<string>('lastMonth');
-  const [range, setRange] = useState<DateRange>(() => presetRange('lastMonth', new Date()));
+  const [preset, setPreset] = useState<PeriodPreset | null>(PeriodPreset.LastMonth);
+  const [range, setRange] = useState<DateRange>(() => presetRange(PeriodPreset.LastMonth, new Date()));
   /* Everything ticked to start with. */
   const [picked, setPicked] = useState<Record<BookkeepingFile, boolean>>(
     () => Object.fromEntries(BOOKKEEPING_FILES.map((f) => [f, true])) as Record<BookkeepingFile, boolean>,
@@ -170,12 +175,16 @@ export default function BookkeepingExport() {
     }
   };
 
-  const pick = (id: string) => {
-    setPreset(id);
-    setRange(presetRange(id, new Date()));
+  const pick = (value: string): void => {
+    if (!isPeriodPreset(value)) {
+      return;
+    }
+
+    setPreset(value);
+    setRange(presetRange(value, new Date()));
   };
   const edit = (patch: Partial<DateRange>) => {
-    setPreset('');
+    setPreset(null);
     setRange((prev) => ({ ...prev, ...patch }));
   };
 
@@ -447,10 +456,10 @@ export default function BookkeepingExport() {
 
           <label className="bkx-field">
             <span>{t('reports.income.filters.period')}</span>
-            <select value={preset} onChange={(e) => pick(e.target.value)}>
-              {preset === '' && <option value="">{t('reports.income.periods.custom')}</option>}
-              {PRESETS.map((p) => (
-                <option key={p} value={p}>{t(`reports.income.periods.${p}`)}</option>
+            <select value={preset ?? ''} onChange={(event) => pick(event.target.value)}>
+              {preset === null && <option value="">{t('reports.income.periods.custom')}</option>}
+              {PRESETS.map((option) => (
+                <option key={option} value={option}>{t(`reports.income.periods.${option}`)}</option>
               ))}
             </select>
           </label>

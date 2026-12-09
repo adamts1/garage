@@ -66,7 +66,7 @@ export const printCarHistory = (car: Car, owners: readonly CarOwner[], tickets: 
 
 /* ---------------- invoice ---------------- */
 
-const DOC_LABEL: Record<Invoice['docType'], string> = {
+export const DOC_LABEL: Record<Invoice['docType'], string> = {
   invoice_receipt: 'חשבונית מס-קבלה',
   tax_invoice: 'חשבונית מס',
   receipt: 'קבלה',
