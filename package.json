@@ -50,7 +50,8 @@
     "resend-key": "zsh scripts/set-resend-key.sh poksqsdklnhaumozriqd",
     "resend-key:prod": "zsh scripts/set-resend-key.sh farpgkljbmlaeiocrore",
     "drive-backup-keys": "zsh scripts/set-drive-backup-keys.sh poksqsdklnhaumozriqd",
-    "drive-backup-keys:prod": "zsh scripts/set-drive-backup-keys.sh farpgkljbmlaeiocrore"
+    "drive-backup-keys:prod": "zsh scripts/set-drive-backup-keys.sh farpgkljbmlaeiocrore",
+    "restore-backup": "node scripts/restore-garage-backup.mjs"
   },
   "dependencies": {
     "@garage/shared": "*",
