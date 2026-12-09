@@ -28,13 +28,9 @@ import {
   type PayMethod,
   type RefundPart,
 } from '@garage/shared';
-import { localDay } from './localDay';
+import { isDayInRange, localDay, type DateRange } from './localDay';
 
-export interface DateRange {
-  /** YYYY-MM-DD, inclusive. An empty string means no limit on that side. */
-  from: string;
-  to: string;
-}
+export type { DateRange } from './localDay';
 
 /**
  * The periods that a garage asks for by name.
@@ -171,17 +167,7 @@ const METHOD_ORDER: readonly IncomeMethod[] = [...PAY_METHODS, UNRECORDED_METHOD
  * issued at 23:40 must stay on its own day in every timezone.
  */
 export function isInRange(invoice: Invoice, range: DateRange): boolean {
-  const day: string = invoice.issuedAt.slice(0, 10);
-
-  if (range.from !== '' && day < range.from) {
-    return false;
-  }
-
-  if (range.to !== '' && day > range.to) {
-    return false;
-  }
-
-  return true;
+  return isDayInRange(invoice.issuedAt, range);
 }
 
 /** Tells if a document records money that arrived. */

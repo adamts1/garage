@@ -1,16 +1,10 @@
 /**
  * The income report as a printed sheet.
- *
- * The browser prints the sheet, or saves it as a PDF file from the same dialog.
- * The sheet has the letterhead of the garage, thus the garage can give it
- * to the accountant as it is.
- *
- * The text is Hebrew and does not come from the i18n files.
- * All the other printed documents of the app do the same.
+ * The shared parts of a report sheet are in reportSheet.ts.
  */
 
-import { DEBT_REDUCTION, esc, letterheadHtml, money, payMethodHe, type Invoice, type RefundPart } from '@garage/shared';
-import { DOC_LABEL, printDocument } from '../../lib/print';
+import { DEBT_REDUCTION, esc, money, payMethodHe, type Invoice, type RefundPart } from '@garage/shared';
+import { DOC_LABEL } from '../../lib/print';
 import {
   UNRECORDED_METHOD,
   moneyInParts,
@@ -23,46 +17,23 @@ import {
   type OpenInvoiceRow,
   type ReceiptRow,
 } from './incomeRollUp';
-
-/** One column of a table on the sheet. */
-interface SheetColumn<Row> {
-  header: string;
-  /** The width as a percent of the table. */
-  width: number;
-  isNumber?: boolean;
-  /** Gives the cell as HTML. The function must escape the text itself. */
-  cell: (row: Row) => string;
-}
-
-/**
- * The style of the report tables.
- * The shared print style has no rules for a report, thus the sheet adds them.
- */
-const REPORT_CSS = `
-  <style>
-    .rep h2{font-size:13px;margin:16px 0 6px;padding-bottom:4px;border-bottom:1.5px solid #1d2d44;color:#1d2d44}
-    .rep .count{color:#666;font-weight:400;font-size:11.5px}
-    .rep table.lines th,.rep table.lines td{font-size:11px}
-    .rep table.lines td.n{direction:ltr;unicode-bidi:isolate}
-    .rep table.lines tfoot td{font-weight:800;border-top:2px solid #1d2d44;border-bottom:0;background:#f4f5f7}
-    .rep .empty{color:#888;font-size:11.5px;padding:4px 2px}
-    .rep .minus{color:#9c3236}
-    .rep .void{color:#9c3236;font-size:10px;font-weight:700;white-space:nowrap}
-    .rep tr.credit td{border-bottom:1px solid #eee;padding-top:2px;color:#444;font-size:10.5px}
-    .rep tr.credit .how{font-weight:700;color:#1d2d44}
-    .rep tr.credit .other{color:#888}
-    .rep tr.has-credits td{border-bottom:0}
-    .rep .kv th{width:130px}
-  </style>`;
+import {
+  dayOf,
+  moneyCell,
+  periodLabel,
+  printReportSheet,
+  reportSheetHtml,
+  sectionHtml,
+  sheetTitle,
+  sumRows,
+  summaryBoxHtml,
+  tableHtml,
+  textCell,
+  type ReportSheet,
+  type SheetColumn,
+} from './reportSheet';
 
 const UNRECORDED_LABEL = 'לא צוין';
-
-/** Gives a stored date as DD/MM/YYYY, from the same date part that the period uses. */
-function dayOf(iso: string): string {
-  const [year, month, day] = iso.slice(0, 10).split('-');
-
-  return `${day}/${month}/${year}`;
-}
 
 function methodLabel(method: IncomeMethod): string {
   if (method === UNRECORDED_METHOD) {
@@ -80,23 +51,12 @@ function partsLabel(parts: readonly MethodAmount[]): string {
   return parts.map((part) => `${methodLabel(part.method)} ${money(part.amount)}`).join(' + ');
 }
 
-function periodLabel(range: DateRange): string {
-  if (range.from === '' && range.to === '') {
-    return 'כל התקופות';
-  }
-
-  const from: string = range.from === '' ? 'ההתחלה' : dayOf(range.from);
-  const to: string = range.to === '' ? 'היום' : dayOf(range.to);
-
-  return `${from} - ${to}`;
-}
-
 /**
  * Gives the name of the window and of the PDF file.
  * The browser uses the title as the default file name.
  */
 export function incomeReportTitle(range: DateRange): string {
-  return `דוח הכנסות ${periodLabel(range).replace(/\//g, '.')}`;
+  return sheetTitle('דוח הכנסות', range);
 }
 
 function documentName(invoice: Invoice): string {
@@ -159,80 +119,30 @@ function creditRowsHtml(credits: readonly CreditLine[], columnCount: number): st
     .join('');
 }
 
-function textCell(value: string | null): string {
-  return esc(value === null || value === '' ? '-' : value);
-}
-
-function moneyCell(amount: number): string {
-  return esc(money(amount));
-}
-
-function tableHtml<Row>(
-  columns: readonly SheetColumn<Row>[],
-  rows: readonly Row[],
-  footer: readonly string[] | null,
-  creditsOf?: (row: Row) => readonly CreditLine[],
-): string {
-  const head: string = columns
-    .map((column) => `<th${column.isNumber ? ' class="n"' : ''} style="width:${column.width}%">${esc(column.header)}</th>`)
-    .join('');
-
-  const body: string = rows
-    .map((row) => {
-      const credits: readonly CreditLine[] = creditsOf?.(row) ?? [];
-      const rowClass: string = credits.length > 0 ? ' class="has-credits"' : '';
-      const cells: string = columns
-        .map((column) => `<td${column.isNumber ? ' class="n"' : ''}>${column.cell(row)}</td>`)
-        .join('');
-
-      return `<tr${rowClass}>${cells}</tr>${creditRowsHtml(credits, columns.length)}`;
-    })
-    .join('');
-
-  const foot: string = footer === null
-    ? ''
-    : `<tfoot><tr>${footer.map((cell, index) => `<td${columns[index].isNumber ? ' class="n"' : ''}>${cell}</td>`).join('')}</tr></tfoot>`;
-
-  return `<table class="lines"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table>`;
-}
-
-/**
- * Gives one section: a heading, then the table or a short line when it is empty.
- * An empty section stays on the sheet, because "no credit notes" is also an answer.
- */
-function sectionHtml(title: string, count: number, table: string, emptyText: string): string {
-  const content: string = count === 0 ? `<div class="empty">${esc(emptyText)}</div>` : table;
-
-  return `<h2>${esc(title)} <span class="count">(${count})</span></h2>${content}`;
-}
-
 function summaryHtml(summary: IncomeSummary): string {
   const { totals } = summary;
 
-  return `
-    <div class="box">
-      <div class="cols">
-        <section>
-          <div class="sub-t">חיובים</div>
-          <table class="kv">
-            <tr><th>חשבוניות</th><td>${moneyCell(totals.billsGross)}</td></tr>
-            <tr><th>בניכוי זיכויים</th><td class="minus">${moneyCell(totals.credited)}</td></tr>
-            <tr><th>חויב נטו כולל מע״מ</th><td><b>${moneyCell(totals.billed)}</b></td></tr>
-            <tr><th>לפני מע״מ</th><td>${moneyCell(totals.billedNet)}</td></tr>
-            <tr><th>מע״מ</th><td>${moneyCell(totals.billedVat)}</td></tr>
-          </table>
-        </section>
-        <section>
-          <div class="sub-t">תקבולים</div>
-          <table class="kv">
-            <tr><th>התקבל</th><td>${moneyCell(totals.received)}</td></tr>
-            <tr><th>הוחזר ללקוחות</th><td class="minus">${moneyCell(totals.refunded)}</td></tr>
-            <tr><th>נטו</th><td><b>${moneyCell(totals.receivedNet)}</b></td></tr>
-            <tr><th>יתרה פתוחה</th><td>${moneyCell(totals.openBalance)}</td></tr>
-          </table>
-        </section>
-      </div>
-    </div>`;
+  return summaryBoxHtml([
+    {
+      title: 'חיובים',
+      rows: [
+        ['חשבוניות', moneyCell(totals.billsGross)],
+        ['בניכוי זיכויים', `<span class="minus">${moneyCell(totals.credited)}</span>`],
+        ['חויב נטו כולל מע״מ', `<b>${moneyCell(totals.billed)}</b>`],
+        ['לפני מע״מ', moneyCell(totals.billedNet)],
+        ['מע״מ', moneyCell(totals.billedVat)],
+      ],
+    },
+    {
+      title: 'תקבולים',
+      rows: [
+        ['התקבל', moneyCell(totals.received)],
+        ['הוחזר ללקוחות', `<span class="minus">${moneyCell(totals.refunded)}</span>`],
+        ['נטו', `<b>${moneyCell(totals.receivedNet)}</b>`],
+        ['יתרה פתוחה', moneyCell(totals.openBalance)],
+      ],
+    },
+  ]);
 }
 
 function methodsHtml(summary: IncomeSummary): string {
@@ -266,7 +176,7 @@ function receiptsHtml(summary: IncomeSummary): string {
     { header: 'סכום', width: 14, isNumber: true, cell: (row) => moneyCell(row.invoice.total) },
   ];
   const footer: string[] = ['סה״כ התקבל', '', '', '', '', moneyCell(summary.totals.received)];
-  const table: string = tableHtml(columns, summary.receipts, footer, (row) => row.credits);
+  const table: string = tableHtml(columns, summary.receipts, footer, (row) => creditRowsHtml(row.credits, columns.length));
 
   return sectionHtml('קבלות וחשבוניות מס-קבלה', summary.receipts.length, table, 'אין קבלות בתקופה');
 }
@@ -294,7 +204,7 @@ function openInvoicesHtml(summary: IncomeSummary): string {
     moneyCell(summary.totals.openBalance),
   ];
 
-  const table: string = tableHtml(columns, rows, footer, (row) => row.credits);
+  const table: string = tableHtml(columns, rows, footer, (row) => creditRowsHtml(row.credits, columns.length));
 
   return sectionHtml('חשבוניות מס (חשבון פתוח)', rows.length, table, 'לא הופקו חשבוניות מס בתקופה');
 }
@@ -335,41 +245,31 @@ function documentTypesHtml(summary: IncomeSummary): string {
   return sectionHtml('לפי סוג מסמך', summary.documentLines.length, tableHtml(columns, summary.documentLines, null), 'לא הופקו מסמכים בתקופה');
 }
 
-function sumRows<Row>(rows: readonly Row[], field: (row: Row) => number): number {
-  return Math.round(rows.reduce((sum, row) => sum + field(row), 0) * 100) / 100;
+/** Gives the content of the sheet. */
+function incomeSheet(summary: IncomeSummary, range: DateRange): ReportSheet {
+  return {
+    name: `דוח הכנסות · ${periodLabel(range)}`,
+    filters: [],
+    body: [
+      summaryHtml(summary),
+      methodsHtml(summary),
+      receiptsHtml(summary),
+      openInvoicesHtml(summary),
+      otherCreditsHtml(summary),
+      documentTypesHtml(summary),
+    ].join(''),
+    note: 'הדוח מחושב מהמסמכים שהופקו במערכת. חויב = חשבוניות מס וחשבוניות מס-קבלה בניכוי חשבוניות זיכוי. '
+      + 'התקבל = כל הכסף שנרשם בקבלות ובחשבוניות מס-קבלה. הוחזר = חשבוניות זיכוי של התקופה שהחזירו כסף ללקוח. '
+      + 'זיכוי מופיע מתחת לחשבונית שהוא מזכה. יתרה פתוחה = מה שהלקוחות חייבים היום על חשבוניות המס של התקופה.',
+  };
 }
 
 /** Gives the body of the sheet. Separate from the window, thus a test can read it. */
 export function incomeReportHtml(summary: IncomeSummary, range: DateRange): string {
-  return `
-    ${REPORT_CSS}
-    ${letterheadHtml()}
-
-    <div class="docbar">
-      <span class="docbar-k">דוח הכנסות · ${esc(periodLabel(range))}</span>
-      <span>הופק ${esc(new Date().toLocaleDateString('he-IL'))}</span>
-    </div>
-
-    <div class="rep">
-      ${summaryHtml(summary)}
-      ${methodsHtml(summary)}
-      ${receiptsHtml(summary)}
-      ${openInvoicesHtml(summary)}
-      ${otherCreditsHtml(summary)}
-      ${documentTypesHtml(summary)}
-    </div>
-
-    <div class="foot">
-      הדוח מחושב מהמסמכים שהופקו במערכת. חויב = חשבוניות מס וחשבוניות מס-קבלה בניכוי חשבוניות זיכוי.
-      התקבל = כל הכסף שנרשם בקבלות ובחשבוניות מס-קבלה. הוחזר = חשבוניות זיכוי של התקופה שהחזירו כסף ללקוח.
-      זיכוי מופיע מתחת לחשבונית שהוא מזכה. יתרה פתוחה = מה שהלקוחות חייבים היום על חשבוניות המס של התקופה.
-    </div>`;
+  return reportSheetHtml(incomeSheet(summary, range));
 }
 
 /** Opens the sheet in its own window. False means that the browser blocked the window. */
 export function printIncomeReport(summary: IncomeSummary, range: DateRange): boolean {
-  return printDocument({
-    title: incomeReportTitle(range),
-    body: incomeReportHtml(summary, range),
-  });
+  return printReportSheet(incomeReportTitle(range), incomeSheet(summary, range));
 }

@@ -2,10 +2,8 @@ import { isGarageAdmin, type Ticket } from '@garage/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { Button } from '../../components/Button';
 import { PageHeader } from '../../components/PageHeader';
 import { TabPanel, Tabs, type TabDef } from '../../components/Tabs';
-import { IconPrint } from '../../icons';
 import { showErrorKey, showSuccess, useAppDispatch } from '../../store';
 import AgingReport from './AgingReport';
 import BookkeepingExport from './BookkeepingExport';
@@ -42,16 +40,10 @@ const TABS: readonly TabDef<ReportId>[] = [
 const BACKUP_TAB: TabDef<ReportId> = { id: 'backup', label: 'reports.tabs.backup' };
 
 /**
- * The tabs that are a screen of actions and not a report.
- * They have their own title and no print button.
+ * The tabs that are a screen of actions and not a report. They have their own title.
+ * The page has no print button: each report has a PDF button that prints its own sheet.
  */
 const ACTION_TABS: readonly ReportId[] = ['bookkeeping', 'backup'];
-
-/**
- * The tabs that print their own sheet.
- * The print button of the page prints the screen, thus these tabs do not show it.
- */
-const OWN_SHEET_TABS: readonly ReportId[] = ['income'];
 
 /**
  * The query parameter that the Google connection puts on the address
@@ -73,7 +65,6 @@ export default function ReportsPage({ tickets }: { tickets: Ticket[] }) {
   const [tab, setTab] = useState<ReportId>(driveResult === null ? 'income' : 'backup');
   const tabs: readonly TabDef<ReportId>[] = isGarageAdmin() ? [...TABS, BACKUP_TAB] : TABS;
   const isActionTab = ACTION_TABS.includes(tab);
-  const hasPagePrint: boolean = !isActionTab && !OWN_SHEET_TABS.includes(tab);
 
   /**
    * The browser comes back from Google with the result on the address.
@@ -103,18 +94,6 @@ export default function ReportsPage({ tickets }: { tickets: Ticket[] }) {
            so it does not borrow that title. */
         title={isActionTab ? `reports.tabs.${tab}` : 'reports.title'}
         subtitle={`reports.subtitles.${tab}`}
-        actions={
-          /* Print stays on the shell: it prints what is on screen, and what is
-             on screen is whichever report is open. Export does not — each report
-             exports its own columns, so its button lives with its table.
-             Not on the bookkeeping export: it is a screen of actions, not a
-             report, and there is nothing on it worth a sheet of paper. */
-          !hasPagePrint ? undefined : (
-            <Button onClick={() => window.print()}>
-              <IconPrint /> {t('reports.print')}
-            </Button>
-          )
-        }
       />
 
       <Tabs tabs={tabs} selected={tab} onSelect={setTab} label="reports.title" />
