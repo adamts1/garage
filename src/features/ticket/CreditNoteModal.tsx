@@ -18,6 +18,7 @@ import { Button } from '../../components/Button';
 import { CheckboxField, TextField } from '../../components/Field';
 import Modal from '../../components/Modal/Modal';
 import type { ModalComponentProps } from '../../components/Modal/types';
+import type { ModalProps } from '../../store/modalSlice';
 import { IconDoc } from '../../icons';
 import { settleModal } from '../../store/useModalResult';
 import { RefundPartsField, partsFromRows, rowsFromParts, type RefundRow } from './RefundPartsField';
@@ -61,34 +62,37 @@ export interface CreditNoteAnswer {
 /**
  * Gives the dialog properties that carry the refund context.
  * The callers use it, thus the property names are written in one place only.
+ * The capacities go as a map of method to amount, because the modal store
+ * accepts only one level of plain values.
  */
-export function refundDialogProps(context: RefundContext): Record<string, unknown> {
+export function refundDialogProps(context: RefundContext): ModalProps {
+  const capacities: Record<string, number> = {};
+
+  for (const capacity of context.capacities) {
+    capacities[capacity.method] = capacity.amount;
+  }
+
   return {
     refundOwed: context.owed,
-    refundCapacities: context.capacities,
+    refundCapacities: capacities,
   };
 }
 
-/** Tells if a property value is one method capacity of the bill. */
-function isMethodCapacity(value: unknown): value is MethodCapacity {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  return 'amount' in value && typeof value.amount === 'number' && 'method' in value && typeof value.method === 'string';
-}
-
-/** Reads the refund context from the dialog properties. */
+/** Reads the refund context from the dialog properties. The largest capacity comes first. */
 function readRefundContext(owed: unknown, capacities: unknown): RefundContext {
-  const list: unknown[] = Array.isArray(capacities) ? capacities : [];
+  const entries: [string, unknown][] = typeof capacities === 'object' && capacities !== null
+    ? Object.entries(capacities)
+    : [];
+
+  const list: MethodCapacity[] = entries.flatMap(([raw, amount]) => {
+    const method: PayMethod | null = payMethod(raw);
+
+    return method === null || typeof amount !== 'number' ? [] : [{ method, amount }];
+  });
 
   return {
     owed: Number(owed ?? 0),
-    capacities: list.filter(isMethodCapacity).flatMap((capacity) => {
-      const method: PayMethod | null = payMethod(capacity.method);
-
-      return method === null ? [] : [{ method, amount: capacity.amount }];
-    }),
+    capacities: list.sort((first, second) => second.amount - first.amount),
   };
 }
 
@@ -164,10 +168,25 @@ export default function CreditNoteModal({ props, isTop, stacked, onClose }: Moda
    * and each method gets back up to what it paid.
    */
   const refundAmount: number = valid ? credited : remaining;
-  const refundRows: RefundRow[] = editedRows ?? rowsFromParts(defaultMoneyParts(refundContext, refundAmount));
-  const moneyParts: RefundPart[] = partsFromRows(refundRows);
-  const refundProblem: RefundProblem | null = moneyPartsProblem(refundContext, refundAmount, moneyParts);
   const isToCard: boolean = toCard && cardLeft > 0;
+
+  /**
+   * The automatic refund goes to one card, through the clearing provider.
+   * Thus the card rows also cannot be more than that card can still take back.
+   */
+  const effectiveContext: RefundContext = isToCard ? withCardLimit(refundContext, cardLeft) : refundContext;
+  const refundRows: RefundRow[] = editedRows ?? rowsFromParts(defaultMoneyParts(effectiveContext, refundAmount));
+  const moneyParts: RefundPart[] = partsFromRows(refundRows);
+  const refundProblem: RefundProblem | null = moneyPartsProblem(effectiveContext, refundAmount, moneyParts);
+
+  /**
+   * The server gives back to the card exactly the card rows, and nothing more.
+   * Without a card row there is no automatic refund.
+   */
+  const cardInRows: number = round2(moneyParts
+    .filter((part) => part.method === 'card')
+    .reduce((sum, part) => sum + part.amount, 0));
+  const isRefundingCard: boolean = isToCard && cardInRows > 0;
   const canSubmit: boolean = valid && refundProblem === null;
 
   const answer = (value: CreditNoteAnswer | null) => {
@@ -180,8 +199,8 @@ export default function CreditNoteModal({ props, isTop, stacked, onClose }: Moda
       answer({
         amount: credited,
         reason: reason.trim(),
-        refundToCard: isToCard,
-        refundParts: allRefundParts(refundContext, credited, moneyParts),
+        refundToCard: isRefundingCard,
+        refundParts: allRefundParts(effectiveContext, credited, moneyParts),
       });
     }
   };
@@ -199,7 +218,7 @@ export default function CreditNoteModal({ props, isTop, stacked, onClose }: Moda
               hand a customer money by itself. */}
           <Button data-autofocus onClick={() => answer(null)}>{t('common.cancel')}</Button>
           <Button variant="primary" disabled={!canSubmit} onClick={submit}>
-            <IconDoc /> {t(toCard && cardLeft > 0 ? 'credit.confirmRefund' : 'credit.confirm')}
+            <IconDoc /> {t(isRefundingCard ? 'credit.confirmRefund' : 'credit.confirm')}
           </Button>
         </>
       }
@@ -246,18 +265,15 @@ export default function CreditNoteModal({ props, isTop, stacked, onClose }: Moda
             onChange={(e) => setToCard(e.target.checked)}
           />
           {cardUnresolved && <p>{t('credit.cardUnresolved')}</p>}
-          {toCard && valid && (
-            <p>
-              {t('credit.willRefund', { amount: money(Math.min(credited, cardLeft)) })}
-              {credited > cardLeft && ` ${t('credit.restOtherwise', { rest: money(round2(credited - cardLeft)) })}`}
-            </p>
+          {isRefundingCard && valid && refundProblem === null && (
+            <p>{t('credit.willRefund', { amount: money(cardInRows) })}</p>
           )}
         </>
       )}
 
 
       <RefundSection
-        context={refundContext}
+        context={effectiveContext}
         amount={refundAmount}
         rows={refundRows}
         isEdited={editedRows !== null}
@@ -273,3 +289,13 @@ export default function CreditNoteModal({ props, isTop, stacked, onClose }: Moda
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Gives the context with the card capacity lowered to `limit`. */
+function withCardLimit(context: RefundContext, limit: number): RefundContext {
+  return {
+    ...context,
+    capacities: context.capacities.map((capacity) => (
+      capacity.method === 'card' ? { ...capacity, amount: Math.min(capacity.amount, limit) } : capacity
+    )),
+  };
+}

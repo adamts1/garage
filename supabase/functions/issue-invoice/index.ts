@@ -1098,8 +1098,13 @@ Deno.serve(async (req) => {
     /* Returns up to `total` of this bill to the card that paid it, through the
        garage's clearing provider. The refund row, or a Response to send back
        (the billing reservation released). See the credit action. */
+    /**
+     * With `isExact`, the refund is exactly `total` or nothing.
+     * The request then names the card part of a split refund, and a smaller refund
+     * gives the customer a sum that is different from the credit note.
+     */
     // deno-lint-ignore no-explicit-any
-    async function refundToCard(inv: any, total: number): Promise<any> {
+    async function refundToCard(inv: any, total: number, isExact: boolean): Promise<any> {
       const refuse = async (status: number, error: string, code?: string) => {
         await release(error);
         return json({ error, ...(code ? { code } : {}) }, status);
@@ -1149,6 +1154,9 @@ Deno.serve(async (req) => {
         .sort((a: { left: number }, b: { left: number }) => b.left - a.left)[0];
       const amount = round2(Math.min(total, card.left));
       if (amount <= 0) return refuse(409, 'everything charged to this card has already been returned', 'refunded_in_full');
+      if (isExact && amount < total) {
+        return refuse(409, `the card can take back only ${card.left}, not ${total}`, 'card_over_limit');
+      }
 
       const providerRef = card.provider_ref || card.raw?.ResultData?.TransactionPelecardId;
       if (!providerRef) return refuse(500, 'the card payment carries no provider reference to refund');
@@ -1315,7 +1323,19 @@ Deno.serve(async (req) => {
       // deno-lint-ignore no-explicit-any
       let refund: any = null;
       if (body.refund_to_card === true) {
-        const r = await refundToCard(inv, total);
+        /**
+         * With refund parts, the card gets back exactly its own part, and the other
+         * parts go back by their own methods. Without parts (an old client), the card
+         * gets back the full credit, as before.
+         */
+        const toCard: number = refundParts === null
+          ? total
+          : round2(refundParts.filter((part) => part.method === 'card').reduce((sum, part) => sum + part.amount, 0));
+        if (toCard <= 0) {
+          await release('refund to card without a card part');
+          return json({ error: 'refund_to_card needs a card part in refund_parts' }, 400);
+        }
+        const r = await refundToCard(inv, toCard, refundParts !== null);
         if (r instanceof Response) return r;
         refund = r;
       }
