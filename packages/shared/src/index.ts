@@ -33,6 +33,7 @@ export * from './auth';
 export * from './waMessage';
 export * from './printDoc';
 export * from './invoices';
+export * from './refund';
 export * from './expenses';
 export * from './invoiceScan';
 export * from './bookkeeping';

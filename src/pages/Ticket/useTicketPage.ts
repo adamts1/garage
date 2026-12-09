@@ -1,10 +1,11 @@
 import {
-  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isBill, isGarageAdmin, isUsablePhone, issueInvoice, listTicketInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, updateCustomer, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
+  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, refundContext, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isBill, isGarageAdmin, isUsablePhone, issueInvoice, listTicketInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, updateCustomer, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
 } from '@garage/shared';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { refundDialogProps, type CreditNoteAnswer } from '../../features/ticket/CreditNoteModal';
 import { useCloseTicket, useCollectPayment, type CloseResult } from '../../features/ticket/CloseTicketModal';
 import { storedAmount, ticketTotals } from '../../features/ticket/ticketTotals';
 import { payMethodLabel } from '../../lib/payMethodLabel';
@@ -758,7 +759,8 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
          by the invoice it corrects. */
       vatRate: invoice.vatRate,
       ...(card ? { cardRefundable: card.amount, cardLast4: card.last4 ?? '', cardUnresolved: card.unresolved } : {}),
-    }) as { amount: number; reason: string; refundToCard: boolean } | null;
+      ...refundDialogProps(refundContext(invoice, ticketDocs)),
+    }) as CreditNoteAnswer | null;
     if (!answer) return;
 
     setBusy(true);
@@ -767,7 +769,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
          most of a minute (staging, 2026-11-26: Pelecard 2-43 s, iCount ~1 s).
          The wait says so, rather than blaming the invoice for it. */
       const { cancelled, note, refunded } = await run(answer.refundToCard ? 'busy.refundingCard' : 'busy.crediting',
-        () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard));
+        () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundParts));
       setTicketDocs(await listTicketInvoices(ticket.k));
 
       if (cancelled) {
@@ -790,7 +792,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     } finally {
       setBusy(false);
     }
-  }, [creditable, dispatch, invoice, openModal, openRefundDone, run, save, ticket.customer, ticket.k]);
+  }, [creditable, dispatch, invoice, openModal, openRefundDone, run, save, ticket.customer, ticket.k, ticketDocs]);
 
   /* Off the board or back onto it, from inside the ticket. Applied at once
      rather than held in the draft: it is a view choice, not an edit to the

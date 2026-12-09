@@ -124,7 +124,7 @@
       "backup": "גיבוי"
     },
     "subtitles": {
-      "income": "מה חויב, לפי סוג מסמך ותקופה",
+      "income": "כסף שהתקבל לפי אמצעי תשלום, קבלות, חשבוניות מס וזיכויים",
       "obligo": "מה המוסך מחויב לשלם, ומתי",
       "aging": "כמה זמן החוב קיים - לשני הכיוונים",
       "customers": "סיכום פעילות כספית לפי לקוחות בטווח הנבחר",
@@ -132,7 +132,7 @@
       "backup": "עותק יומי של נתוני המוסך בגוגל דרייב שלך"
     },
     "income": {
-      "breakdown": "פירוט לפי סוג מסמך",
+      "breakdown": "סיכום לפי סוג מסמך",
       "empty": "לא הופקו מסמכים בתקופה הזו",
       "filters": {
         "period": "תקופה",
@@ -152,7 +152,22 @@
         "count": "כמות",
         "net": "לפני מע״מ",
         "vat": "מע״מ",
-        "gross": "כולל מע״מ"
+        "gross": "כולל מע״מ",
+        "method": "אמצעי תשלום",
+        "payments": "מספר תשלומים",
+        "amount": "סכום",
+        "date": "תאריך",
+        "document": "מסמך",
+        "customer": "לקוח",
+        "ticket": "כרטיס",
+        "paid": "שולם",
+        "credited": "זוכה",
+        "open": "יתרה",
+        "creditsDocument": "זיכוי על",
+        "received": "התקבל",
+        "refunded": "הוחזר",
+        "netReceived": "נטו",
+        "refundMethod": "אופן ההחזר"
       },
       "kpi": {
         "billed": "סך חיוב",
@@ -161,10 +176,39 @@
         "netSub": "הבסיס לחישוב",
         "vat": "מע״מ",
         "vatSub": "לדיווח",
-        "collected": "נגבה",
-        "collectedSub": "קבלות שהופקו בתקופה",
-        "credited": "זוכה",
-        "creditedSub": "הוחזר ללקוחות"
+        "credited": "זיכויים",
+        "creditedSub": "חשבוניות זיכוי בתקופה",
+        "received": "התקבל",
+        "receivedSub": "הוחזרו {{refunded}} · נטו {{net}}",
+        "openBalance": "יתרה פתוחה",
+        "openBalanceSub": "חוב על חשבוניות המס של התקופה"
+      },
+      "pdf": "דוח PDF",
+      "fullyCredited": "זוכה במלואו",
+      "totalReceived": "סה״כ התקבל:",
+      "totalBilled": "סה״כ חויב:",
+      "totalOpen": "יתרה פתוחה:",
+      "emptyReceived": "לא התקבל כסף בתקופה הזו",
+      "emptyReceipts": "אין קבלות בתקופה הזו",
+      "emptyOpenInvoices": "לא הופקו חשבוניות מס בתקופה הזו",
+      "sections": {
+        "byMethod": "הכנסות לפי אמצעי תשלום",
+        "receipts": "קבלות וחשבוניות מס-קבלה",
+        "openInvoices": "חשבוניות מס (חשבון פתוח)",
+        "otherCredits": "זיכויים על חשבוניות מתקופות אחרות"
+      },
+      "methods": {
+        "unrecorded": "לא צוין"
+      },
+      "totalRefunded": "הוחזר:",
+      "totalNet": "נטו:",
+      "otherPeriod": "(בתקופה אחרת)",
+      "refund": {
+        "method": "הוחזר: {{method}}",
+        "debtReduction": "הקטנת חוב - לא הוחזר כסף",
+        "unknown": "אופן ההחזר לא צוין",
+        "split": "החזר מפוצל: {{parts}}",
+        "debtPart": "הקטנת חוב {{amount}}"
       }
     },
     "obligo": {
@@ -492,10 +536,24 @@
     "alreadyOnInvoice": "זוכו {{credited}}",
     "toCard": "החזר לכרטיס האשראי {{last4}}",
     "willRefund": "יוחזרו {{amount}} לכרטיס, לפני הפקת חשבונית הזיכוי.",
-    "restOtherwise": "את היתרה, {{rest}}, יש להחזיר בדרך אחרת.",
     "cardUnresolved": "החזר קודם לכרטיס הזה עדיין לא אושר מול חברת הסליקה. יש לבדוק אותו לפני החזר נוסף.",
     "confirmRefund": "החזר לכרטיס והפק חשבונית זיכוי",
-    "doneRefunded": "הוחזרו {{refunded}} לכרטיס · הופקה חשבונית זיכוי {{docnum}} על {{amount}}"
+    "doneRefunded": "הוחזרו {{refunded}} לכרטיס · הופקה חשבונית זיכוי {{docnum}} על {{amount}}",
+    "refund": {
+      "title": "אופן ההחזר של {{amount}}",
+      "method": "אמצעי החזר",
+      "amount": "סכום להחזר",
+      "remove": "הסר שורה",
+      "add": "+ אמצעי החזר נוסף",
+      "cardLimit": "לכרטיס האשראי אפשר להחזיר עד {{limit}}, כי זה מה שחויב בו.",
+      "debtLine": "{{amount}} מקטינים את החוב של הלקוח על החשבונית. סכום זה לא מוחזר בכסף.",
+      "cardOnly": "החשבונית שולמה בכרטיס אשראי, לכן ההחזר של {{amount}} יהיה לכרטיס האשראי.",
+      "problem": {
+        "badAmount": "בכל שורה צריך סכום גדול מאפס.",
+        "wrongSum": "השורות צריכות להסתכם ב-{{amount}}.",
+        "cardOverLimit": "אי אפשר להחזיר לכרטיס האשראי יותר מ-{{limit}}. את השאר יש להחזיר באמצעי אחר."
+      }
+    }
   },
   "ticket": {
     "title": "כרטיס עבודה #{{number}}",

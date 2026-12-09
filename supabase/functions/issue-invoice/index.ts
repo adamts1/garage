@@ -182,6 +182,50 @@ function standaloneRow(garageId: string, provider: string, key: string, r: Stand
    the package, so the list is repeated; a code outside it is refused rather
    than stored, because the column it lands in is read back as a code. */
 const PAY_METHODS = ['cash', 'card', 'bit', 'bank_transfer', 'cheque', 'other'];
+/**
+ * Mirrors REFUND_METHODS in packages/shared/src/payment.ts.
+ * The payment methods, and 'debt_reduction' for a part that gives no money back.
+ */
+const REFUND_METHODS = [...PAY_METHODS, 'debt_reduction'];
+
+interface RefundPart {
+  method: string;
+  amount: number;
+}
+
+/**
+ * Reads the refund parts of a credit request.
+ * Absent gives null: an old client sends none, and the column stays null.
+ * A text is the reason that the request is refused.
+ */
+function readRefundParts(raw: unknown): RefundPart[] | null | string {
+  if (raw === undefined || raw === null) {
+    return null;
+  }
+
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return 'refund_parts must be a non-empty list';
+  }
+
+  const parts: RefundPart[] = [];
+
+  for (const item of raw) {
+    const method: unknown = item?.method;
+    const amount: number = round2(Number(item?.amount));
+
+    if (typeof method !== 'string' || !REFUND_METHODS.includes(method)) {
+      return `unknown refund method: ${String(method)}`;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return 'each refund part needs a positive amount';
+    }
+
+    parts.push({ method, amount });
+  }
+
+  return parts;
+}
 /* Mirrors CARD_TYPES in packages/shared/src/payment.ts. */
 const CARD_TYPES = ['visa', 'mastercard', 'amex', 'diners', 'isracard'];
 
@@ -1054,8 +1098,13 @@ Deno.serve(async (req) => {
     /* Returns up to `total` of this bill to the card that paid it, through the
        garage's clearing provider. The refund row, or a Response to send back
        (the billing reservation released). See the credit action. */
+    /**
+     * With `isExact`, the refund is exactly `total` or nothing.
+     * The request then names the card part of a split refund, and a smaller refund
+     * gives the customer a sum that is different from the credit note.
+     */
     // deno-lint-ignore no-explicit-any
-    async function refundToCard(inv: any, total: number): Promise<any> {
+    async function refundToCard(inv: any, total: number, isExact: boolean): Promise<any> {
       const refuse = async (status: number, error: string, code?: string) => {
         await release(error);
         return json({ error, ...(code ? { code } : {}) }, status);
@@ -1105,6 +1154,9 @@ Deno.serve(async (req) => {
         .sort((a: { left: number }, b: { left: number }) => b.left - a.left)[0];
       const amount = round2(Math.min(total, card.left));
       if (amount <= 0) return refuse(409, 'everything charged to this card has already been returned', 'refunded_in_full');
+      if (isExact && amount < total) {
+        return refuse(409, `the card can take back only ${card.left}, not ${total}`, 'card_over_limit');
+      }
 
       const providerRef = card.provider_ref || card.raw?.ResultData?.TransactionPelecardId;
       if (!providerRef) return refuse(500, 'the card payment carries no provider reference to refund');
@@ -1169,6 +1221,15 @@ Deno.serve(async (req) => {
       const invoiceId = body.invoice_id as string;
       const reason = (body.reason as string) || 'ביטול חשבונית';
       if (!invoiceId) return json({ error: 'invoice_id required' }, 400);
+
+      /**
+       * How the money goes back, for the income report.
+       * The sum is checked below, when the total of the note is known.
+       */
+      const refundParts = readRefundParts(body.refund_parts);
+      if (typeof refundParts === 'string') {
+        return json({ error: refundParts }, 400);
+      }
 
       /* Money going back to a customer is an admin's call — the same line the
          database draws around repricing a work (save_ticket_works). Checked
@@ -1243,6 +1304,15 @@ Deno.serve(async (req) => {
         : { subtotal: exactNet, vat: round2(requested - exactNet), total: requested };
       const { subtotal, vat, total } = priced;
 
+      /**
+       * The parts must add up to the note, or the report shows a refund
+       * that is different from the document.
+       */
+      if (refundParts !== null && round2(refundParts.reduce((sum, part) => sum + part.amount, 0)) !== round2(total)) {
+        await release('refund parts do not add up');
+        return json({ error: `the refund parts do not add up to the credit (${total})`, total }, 400);
+      }
+
       /* ---- money back to the card, BEFORE the document ----
          Asked for by the dialog when the bill was paid by a card the
          clearing provider charged. The money goes first: a credit note that
@@ -1253,7 +1323,19 @@ Deno.serve(async (req) => {
       // deno-lint-ignore no-explicit-any
       let refund: any = null;
       if (body.refund_to_card === true) {
-        const r = await refundToCard(inv, total);
+        /**
+         * With refund parts, the card gets back exactly its own part, and the other
+         * parts go back by their own methods. Without parts (an old client), the card
+         * gets back the full credit, as before.
+         */
+        const toCard: number = refundParts === null
+          ? total
+          : round2(refundParts.filter((part) => part.method === 'card').reduce((sum, part) => sum + part.amount, 0));
+        if (toCard <= 0) {
+          await release('refund to card without a card part');
+          return json({ error: 'refund_to_card needs a card part in refund_parts' }, 400);
+        }
+        const r = await refundToCard(inv, toCard, refundParts !== null);
         if (r instanceof Response) return r;
         refund = r;
       }
@@ -1282,6 +1364,7 @@ Deno.serve(async (req) => {
         ticket_key: inv.ticket_key,
         doc_type: 'credit_note',
         credits_invoice_id: inv.id,
+        refund_parts: refundParts,
         provider: inv.provider,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,

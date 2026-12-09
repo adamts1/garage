@@ -13,7 +13,9 @@ import { laborCharged, partUnitCharged, type TicketWork } from './catalog';
 import { getClient, invokeError } from './client';
 import { watchChanges } from './realtime';
 import { fetchAll } from './paging';
-import { partInstallments, paymentsTotal, type CardType, type PayMethod, type PaymentPart } from './payment';
+import {
+  partInstallments, paymentsTotal, readRefundParts, type CardType, type PayMethod, type PaymentPart, type RefundPart,
+} from './payment';
 
 /* Four documents, two of which are bills.
  *
@@ -98,6 +100,12 @@ export interface Invoice {
   /** On a receipt: the tax invoice it settles. One invoice may have several,
    *  because a customer may pay in instalments. NULL on everything else. */
   paysInvoiceId: string | null;
+  /**
+   * On a credit note: how the money went back, in parts that add up to the total.
+   * A part with `debt_reduction` gave no money back.
+   * Null when the note does not record it (all notes before 20261209090000).
+   */
+  refundParts: RefundPart[] | null;
   createdAt: string;
 }
 
@@ -158,6 +166,7 @@ const rowToInvoice = (r: any): Invoice => ({
   cancelledBy: r.cancelled_by ?? null,
   creditsInvoiceId: r.credits_invoice_id ?? null,
   paysInvoiceId: r.pays_invoice_id ?? null,
+  refundParts: readRefundParts(r.refund_parts),
   createdAt: r.created_at,
 });
 
@@ -512,6 +521,8 @@ export const creditInvoice = async (
   amount: number,
   reason: string,
   refundToCard = false,
+  /** How the money goes back, in parts. The report shows them under the bill. */
+  refundParts: RefundPart[] | null = null,
 ): Promise<{
   note: Invoice;
   cancelled: boolean;
@@ -519,7 +530,14 @@ export const creditInvoice = async (
   refunded: CardRefundDone | null;
 }> => {
   const { data, error } = await getClient().functions.invoke('issue-invoice', {
-    body: { action: 'credit', invoice_id: invoiceId, amount, reason, ...(refundToCard ? { refund_to_card: true } : {}) },
+    body: {
+      action: 'credit',
+      invoice_id: invoiceId,
+      amount,
+      reason,
+      ...(refundToCard ? { refund_to_card: true } : {}),
+      ...(refundParts !== null ? { refund_parts: refundParts } : {}),
+    },
   });
   if (error) throw await invokeError(error);
   return {
