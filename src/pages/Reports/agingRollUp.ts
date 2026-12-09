@@ -26,6 +26,20 @@
  */
 
 import { dueOn, type SupplierExpense, type Ticket } from '@garage/shared';
+import { ALL_DATES, isDayInRange, type DateRange } from './localDay';
+
+/**
+ * The two sides of the aging report: what the customers owe, and what the garage owes.
+ * The values are the i18n keys under `reports.aging.sides`.
+ */
+export enum AgingSide {
+  Customers = 'customers',
+  Suppliers = 'suppliers',
+}
+
+export function isAgingSide(value: string): value is AgingSide {
+  return Object.values<string>(AgingSide).includes(value);
+}
 
 /** The four buckets, in days. Standard practice, and the reason it is standard
  *  is that a month is how long a customer takes to pay when nothing is wrong. */
@@ -93,7 +107,11 @@ const add = (row: AgingRow, amount: number, age: number) => {
  *  no client has written since the migration — and inventing an age for it would
  *  put a debt of unknown vintage in the newest bucket, which is the one place it
  *  is certain not to belong. */
-export function customerAging(tickets: readonly Ticket[], today: string): AgingRow[] {
+/**
+ * The range filters the debts by the day on which each debt started.
+ * The age of a debt still counts to today, because the debt is still open today.
+ */
+export function customerAging(tickets: readonly Ticket[], today: string, range: DateRange = ALL_DATES): AgingRow[] {
   const byCustomer = new Map<string, AgingRow>();
 
   for (const t of tickets) {
@@ -101,6 +119,10 @@ export function customerAging(tickets: readonly Ticket[], today: string): AgingR
     if (!(t.amount > 0)) continue;
     const closed = t.closedAt?.slice(0, 10);
     if (!closed) continue;
+
+    if (!isDayInRange(closed, range)) {
+      continue;
+    }
 
     const key = t.customerId ?? (t.phone ? `phone:${t.phone}` : `name:${t.customer}`);
     const row = byCustomer.get(key) ?? {
@@ -120,12 +142,19 @@ export function customerAging(tickets: readonly Ticket[], today: string): AgingR
 
 /* ---------- what the garage owes ---------- */
 
-/** Unpaid supplier bills, by supplier, aged from their due date. */
-export function supplierAging(expenses: readonly SupplierExpense[], today: string): AgingRow[] {
+/**
+ * Unpaid supplier bills, by supplier, aged from their due date.
+ * The range filters the bills by the due date, because the debt starts on that day.
+ */
+export function supplierAging(expenses: readonly SupplierExpense[], today: string, range: DateRange = ALL_DATES): AgingRow[] {
   const bySupplier = new Map<string, AgingRow>();
 
   for (const e of expenses) {
     if (e.paid) continue;
+
+    if (!isDayInRange(dueOn(e), range)) {
+      continue;
+    }
     const row = bySupplier.get(e.supplierId) ?? {
       id: e.supplierId,
       name: e.supplierName ?? '—',

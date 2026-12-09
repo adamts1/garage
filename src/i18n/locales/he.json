@@ -76,8 +76,7 @@
   "reports": {
     "title": "דוח לפי לקוחות",
     "subtitle": "סיכום פעילות כספית לפי לקוחות בטווח הנבחר",
-    "print": "הדפסה",
-    "export": "ייצוא לאקסל",
+    "pdf": "דוח PDF",
     "breakdown": "פילוח לפי לקוחות ({{count}})",
     "empty": "לא נמצאו נתונים לטווח שנבחר",
     "filters": {
@@ -183,7 +182,6 @@
         "openBalance": "יתרה פתוחה",
         "openBalanceSub": "חוב על חשבוניות המס של התקופה"
       },
-      "pdf": "דוח PDF",
       "fullyCredited": "זוכה במלואו",
       "totalReceived": "סה״כ התקבל:",
       "totalBilled": "סה״כ חויב:",
@@ -219,7 +217,11 @@
       "emptySupplier": "אין חשבוניות ספק פתוחות",
       "emptyMonth": "אין תשלומים מתוכננים",
       "filters": {
-        "grouping": "קיבוץ"
+        "grouping": "קיבוץ",
+        "supplier": "ספק",
+        "allSuppliers": "כל הספקים",
+        "from": "מועד תשלום מתאריך",
+        "to": "מועד תשלום עד תאריך"
       },
       "groupings": {
         "supplier": "לפי ספק",
@@ -254,7 +256,15 @@
       "emptySuppliers": "אין יתרות פתוחות לספקים",
       "days": "{{count}} ימים",
       "filters": {
-        "side": "צד"
+        "side": "צד",
+        "from": {
+          "customers": "העבודה הסתיימה מתאריך",
+          "suppliers": "מועד פירעון מתאריך"
+        },
+        "to": {
+          "customers": "העבודה הסתיימה עד תאריך",
+          "suppliers": "מועד פירעון עד תאריך"
+        }
       },
       "sides": {
         "customers": "לקוחות - מה שחייבים לך",

@@ -1,6 +1,6 @@
 import type { SupplierExpense } from '@garage/shared';
 import { describe, expect, it } from 'vitest';
-import { byMonth, bySupplier, obligoTotals } from './obligoRollUp';
+import { ALL_SUPPLIERS, byMonth, bySupplier, filterBills, landsOn, obligoTotals, supplierOptions } from './obligoRollUp';
 
 const TODAY = '2026-08-09';
 
@@ -116,5 +116,53 @@ describe('obligoTotals', () => {
       bill({ supplierId: 'a' }), bill({ supplierId: 'a' }), bill({ supplierId: 'b' }),
     ], TODAY);
     expect(totals.suppliers).toBe(2);
+  });
+});
+
+describe('filterBills', () => {
+  const bills: SupplierExpense[] = [
+    bill({ id: 'a-july', supplierId: 'a', dueDate: '2026-07-10' }),
+    bill({ id: 'a-august', supplierId: 'a', dueDate: '2026-08-10' }),
+    bill({ id: 'b-august', supplierId: 'b', supplierName: 'ספק ב', dueDate: '2026-08-12' }),
+  ];
+
+  it('keeps the bills of one supplier inside the dates, both filters together', () => {
+    const kept: SupplierExpense[] = filterBills(bills, {
+      supplierId: 'a',
+      range: { from: '2026-08-01', to: '2026-08-31' },
+    });
+
+    expect(kept.map((expense) => expense.id)).toEqual(['a-august']);
+  });
+
+  it('keeps all the bills when no filter is set', () => {
+    expect(filterBills(bills, { supplierId: ALL_SUPPLIERS, range: { from: '', to: '' } })).toHaveLength(3);
+  });
+
+  /**
+   * The money of a bill with a cheque leaves the account on the date of the cheque.
+   * The month grouping uses the same day, thus the filter must use it too.
+   */
+  it('reads the date of the cheque before the due date', () => {
+    const withCheque: SupplierExpense = bill({ dueDate: '2026-08-01', chequeDate: '2026-10-15' });
+
+    expect(landsOn(withCheque)).toBe('2026-10-15');
+    expect(filterBills([withCheque], { supplierId: ALL_SUPPLIERS, range: { from: '2026-10-01', to: '' } })).toHaveLength(1);
+    expect(filterBills([withCheque], { supplierId: ALL_SUPPLIERS, range: { from: '', to: '2026-08-31' } })).toHaveLength(0);
+  });
+});
+
+describe('supplierOptions', () => {
+  it('gives each supplier one time, in the order of the name', () => {
+    const options = supplierOptions([
+      bill({ supplierId: 'b', supplierName: 'תמיר' }),
+      bill({ supplierId: 'a', supplierName: 'אלון' }),
+      bill({ supplierId: 'b', supplierName: 'תמיר' }),
+    ]);
+
+    expect(options).toEqual([
+      { id: 'a', name: 'אלון' },
+      { id: 'b', name: 'תמיר' },
+    ]);
   });
 });

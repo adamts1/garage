@@ -147,3 +147,35 @@ describe('agingTotals', () => {
     expect(agingTotals([])).toMatchObject({ total: 0, count: 0 });
   });
 });
+
+describe('the date filter of the aging report', () => {
+  const AUGUST = { from: '2026-08-01', to: '2026-08-31' };
+
+  it('keeps the customer debts whose work finished inside the dates', () => {
+    const rows = customerAging([
+      ticket({ customer: 'יולי', customerId: 'c1', closedAt: '2026-07-20T09:00:00.000Z' }),
+      ticket({ customer: 'אוגוסט', customerId: 'c2', closedAt: '2026-08-02T09:00:00.000Z' }),
+    ], TODAY, AUGUST);
+
+    expect(rows.map((row) => row.name)).toEqual(['אוגוסט']);
+  });
+
+  /**
+   * The filter chooses the debts. The age still counts to today,
+   * because the debt is still open today.
+   */
+  it('still counts the age to today', () => {
+    const rows = customerAging([ticket({ closedAt: '2026-08-02T09:00:00.000Z' })], TODAY, AUGUST);
+
+    expect(rows[0].oldest).toBe(7);
+  });
+
+  it('keeps the supplier bills whose due date is inside the dates', () => {
+    const rows = supplierAging([
+      bill({ supplierId: 'a', supplierName: 'יולי', dueDate: '2026-07-01' }),
+      bill({ supplierId: 'b', supplierName: 'אוגוסט', dueDate: '2026-08-05' }),
+    ], TODAY, AUGUST);
+
+    expect(rows.map((row) => row.name)).toEqual(['אוגוסט']);
+  });
+});

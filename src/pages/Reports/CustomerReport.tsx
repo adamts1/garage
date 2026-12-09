@@ -3,19 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { ClearFilters, Filter, FilterBar } from '../../components/FilterBar';
 import { KpiCard, KpiRow } from '../../components/KpiCard';
-import { Pagination, usePagination } from '../../components/Pagination';
-import { Table, useTable, type Column } from '../../components/Table';
-import { IconCustomers, IconDoc, IconReports, IconTickets, IconExcel } from '../../icons';
-import { downloadXlsx } from '../../lib/xlsx';
+import type { Column } from '../../components/Table';
+import { IconCustomers, IconDoc, IconPrint, IconReports, IconTickets } from '../../icons';
+import { warnIfBlocked } from '../../lib/print';
+import { printCustomerReport } from './customerReportDoc';
 import styles from './ReportsPage.module.css';
+import { ReportTable, useReportTable } from './ReportTable';
 import { useCustomerReport, type DocFilter, type ReportRow } from './useCustomerReport';
 
 const vatPercent = Math.round(VAT * 100);
 
-/** What each customer has been worth, rolled up from their tickets. The report
- *  this page started as, now one tab of four — the page header and the print
- *  and export buttons moved up to the shell, which is the only part of it that
- *  is the same for every report. */
+/**
+ * What each customer is worth, from the work cards of the customer.
+ * The PDF button prints all the rows that the filters keep, not only the page on the screen.
+ */
 export default function CustomerReport({ tickets }: { tickets: Ticket[] }) {
   const { t } = useTranslation();
   const report = useCustomerReport(tickets);
@@ -63,38 +64,16 @@ export default function CustomerReport({ tickets }: { tickets: Ticket[] }) {
     { key: 'avg', header: 'reports.fields.avg', sortValue: (r) => r.avg, render: (r) => money(r.avg) },
   ];
 
-  /* The table's own sort, lifted out so pagination slices the sorted rows
-     rather than sorting a page at a time. */
-  const { sorted, sort, toggleSort } = useTable({
-    rows: report.rows,
-    columns,
-    defaultSort: { key: 'gross', dir: -1 },
-  });
+  const table = useReportTable(report.rows, columns, { key: 'gross', dir: -1 });
 
-  const pager = usePagination({ rows: sorted });
-
-  const exportSheet = () => {
-    downloadXlsx('customer-report', {
-      name: t('reports.tabs.customers'),
-      columns: [
-        { header: t('reports.fields.customer'), width: 28 },
-        /* Text, not a number. A phone is digits that must keep their leading
-           zero and their dashes, and a spreadsheet that reads 0501234567 as a
-           number drops the zero and then writes it in scientific notation. */
-        { header: t('reports.fields.phone'), width: 16 },
-        { header: t('reports.fields.tickets'), width: 10, format: 'int' },
-        { header: t('reports.fields.net'), width: 14, format: 'money' },
-        { header: t('reports.fields.vat', { percent: vatPercent }), width: 14, format: 'money' },
-        { header: t('reports.fields.gross'), width: 14, format: 'money' },
-        { header: t('reports.fields.balance'), width: 14, format: 'money' },
-        { header: t('reports.fields.avg'), width: 14, format: 'money' },
-      ],
-      // Every row, not the page on screen — a report you exported a tenth of is
-      // worse than no export.
-      rows: sorted.map((r) => [
-        r.name, r.phone, r.tickets, r.net, r.vat, r.gross, r.balance, r.avg,
-      ]),
-    });
+  const printSheet = (): void => {
+    warnIfBlocked(printCustomerReport({
+      query: report.query,
+      status: report.status,
+      docFilter: report.docFilter,
+      rows: table.sorted,
+      totals: report.totals,
+    }));
   };
 
   return (
@@ -140,6 +119,10 @@ export default function CustomerReport({ tickets }: { tickets: Ticket[] }) {
         </Filter>
 
         <ClearFilters show={report.filtered} onClick={report.clear} />
+
+        <Button variant="primary" onClick={printSheet}>
+          <IconPrint /> {t('reports.pdf')}
+        </Button>
       </FilterBar>
 
       <KpiRow>
@@ -152,31 +135,13 @@ export default function CustomerReport({ tickets }: { tickets: Ticket[] }) {
       </KpiRow>
 
       <section className={styles.tableCard}>
-        <h3 className={styles.tableTitle}>
-          {t('reports.breakdown', { count: report.rows.length })}
-          <Button onClick={exportSheet}><IconExcel /> {t('reports.export')}</Button>
-        </h3>
+        <h3 className={styles.tableTitle}>{t('reports.breakdown', { count: report.rows.length })}</h3>
 
-        <Table
+        <ReportTable
+          state={table}
           columns={columns}
-          rows={pager.slice}
-          rowKey={(r) => r.name}
+          rowKey={(row) => row.id}
           emptyKey="reports.empty"
-          /* Sort state is owned above so it applies across pages; the table is
-             told what it is rather than keeping its own. */
-          sort={sort}
-          onToggleSort={toggleSort}
-        />
-
-        <Pagination
-          page={pager.page}
-          pages={pager.pages}
-          perPage={pager.perPage}
-          from={pager.from}
-          to={pager.to}
-          total={pager.total}
-          onPage={pager.setPage}
-          onPerPage={pager.setPerPage}
         />
       </section>
     </>
