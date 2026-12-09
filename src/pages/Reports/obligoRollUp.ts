@@ -16,6 +16,75 @@
  */
 
 import { dueOn, type SupplierExpense } from '@garage/shared';
+import { isDayInRange, type DateRange } from './localDay';
+
+/**
+ * The two groupings of the obligo report.
+ * The values are the i18n keys under `reports.obligo.groupings`.
+ */
+export enum ObligoGrouping {
+  Supplier = 'supplier',
+  Month = 'month',
+}
+
+export function isObligoGrouping(value: string): value is ObligoGrouping {
+  return Object.values<string>(ObligoGrouping).includes(value);
+}
+
+/** The supplier filter value that keeps the bills of all the suppliers. */
+export const ALL_SUPPLIERS = '';
+
+/** The filters of the obligo report. They apply together. */
+export interface ObligoFilter {
+  /** The id of one supplier, or ALL_SUPPLIERS. */
+  supplierId: string;
+  range: DateRange;
+}
+
+/** One supplier in the supplier filter. */
+export interface SupplierOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * Gives the day on which the money of a bill leaves the account:
+ * the date on the cheque when there is a cheque, otherwise the due date.
+ * The month grouping uses the same day, thus a filter on dates agrees with the months.
+ */
+export function landsOn(expense: SupplierExpense): string {
+  return expense.chequeDate || dueOn(expense);
+}
+
+/** Keeps the bills of the selected supplier whose money leaves the account inside the range. */
+export function filterBills(expenses: readonly SupplierExpense[], filter: ObligoFilter): SupplierExpense[] {
+  return expenses.filter((expense) => {
+    if (filter.supplierId !== ALL_SUPPLIERS && expense.supplierId !== filter.supplierId) {
+      return false;
+    }
+
+    return isDayInRange(landsOn(expense), filter.range);
+  });
+}
+
+/**
+ * Gives each supplier one time, in the order of the name.
+ * The list comes from all the bills, thus a supplier stays in the list when the dates hide its bills.
+ */
+export function supplierOptions(expenses: readonly SupplierExpense[]): SupplierOption[] {
+  const byId = new Map<string, SupplierOption>();
+
+  for (const expense of expenses) {
+    if (!byId.has(expense.supplierId)) {
+      byId.set(expense.supplierId, {
+        id: expense.supplierId,
+        name: expense.supplierName ?? '-',
+      });
+    }
+  }
+
+  return [...byId.values()].sort((first, second) => first.name.localeCompare(second.name, 'he'));
+}
 
 export interface SupplierObligo {
   supplierId: string;

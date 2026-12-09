@@ -5,10 +5,9 @@ import type { TFunction } from 'i18next';
 import { Button } from '../../components/Button';
 import { Filter, FilterBar } from '../../components/FilterBar';
 import { KpiCard, KpiRow } from '../../components/KpiCard';
-import { Table, type Column } from '../../components/Table';
-import { IconCard, IconDoc, IconExcel, IconPrint, IconReports } from '../../icons';
+import { PagedTable, Table, type Column } from '../../components/Table';
+import { IconCard, IconDoc, IconPrint, IconReports } from '../../icons';
 import { warnIfBlocked } from '../../lib/print';
-import { downloadXlsx } from '../../lib/xlsx';
 import { showError, useAppDispatch } from '../../store';
 import styles from './ReportsPage.module.css';
 import {
@@ -145,16 +144,19 @@ function sumRows<Row>(rows: readonly Row[], field: (row: Row) => number): number
   return Math.round(rows.reduce((sum, row) => sum + field(row), 0) * 100) / 100;
 }
 
-/** One section of the report: a title, an optional button and a table. */
-function ReportSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }): ReactElement {
+/**
+ * The number of rows on one page of a long section.
+ * A month of a busy garage has hundreds of receipts.
+ */
+const ROWS_PER_PAGE = 25;
+
+/** One section of the report: a title and a table. */
+function ReportSection({ title, children }: { title: string; children: ReactNode }): ReactElement {
   const { t } = useTranslation();
 
   return (
     <section className={styles.tableCard}>
-      <h3 className={styles.tableTitle}>
-        {t(title)}
-        {action}
-      </h3>
+      <h3 className={styles.tableTitle}>{t(title)}</h3>
       {children}
     </section>
   );
@@ -257,7 +259,8 @@ function ReceiptsSection({ summary }: { summary: IncomeSummary }): ReactElement 
 
   return (
     <ReportSection title="reports.income.sections.receipts">
-      <Table
+      <PagedTable
+        perPage={ROWS_PER_PAGE}
         columns={columns}
         rows={summary.receipts}
         rowKey={(row) => row.invoice.id}
@@ -326,7 +329,8 @@ function OpenInvoicesSection({ summary }: { summary: IncomeSummary }): ReactElem
 
   return (
     <ReportSection title="reports.income.sections.openInvoices">
-      <Table
+      <PagedTable
+        perPage={ROWS_PER_PAGE}
         columns={columns}
         rows={rows}
         rowKey={(row) => row.invoice.id}
@@ -406,7 +410,8 @@ function OtherCreditsSection({ summary }: { summary: IncomeSummary }): ReactElem
 
   return (
     <ReportSection title="reports.income.sections.otherCredits">
-      <Table
+      <PagedTable
+        perPage={ROWS_PER_PAGE}
         columns={columns}
         rows={summary.otherCredits}
         rowKey={(row) => row.note.id}
@@ -415,7 +420,7 @@ function OtherCreditsSection({ summary }: { summary: IncomeSummary }): ReactElem
   );
 }
 
-function DocumentTypesSection({ summary, onExport }: { summary: IncomeSummary; onExport: () => void }): ReactElement {
+function DocumentTypesSection({ summary }: { summary: IncomeSummary }): ReactElement {
   const { t } = useTranslation();
   const columns: Column<DocumentTypeLine>[] = [
     {
@@ -452,10 +457,7 @@ function DocumentTypesSection({ summary, onExport }: { summary: IncomeSummary; o
   ];
 
   return (
-    <ReportSection
-      title="reports.income.breakdown"
-      action={<Button onClick={onExport}><IconExcel /> {t('reports.export')}</Button>}
-    >
+    <ReportSection title="reports.income.breakdown">
       <Table
         columns={columns}
         rows={summary.documentLines}
@@ -572,30 +574,6 @@ export default function IncomeReport(): ReactElement {
     setRange((previous) => ({ ...previous, ...patch }));
   };
 
-  /**
-   * The cells are numbers and not formatted text.
-   * Thus the sheet formats them, and the accountant can sum a column.
-   */
-  const exportSheet = (): void => {
-    downloadXlsx(`income-${range.from || 'start'}-${range.to || 'today'}`, {
-      name: t('reports.tabs.income'),
-      columns: [
-        { header: t('reports.income.fields.docType'), width: 24 },
-        { header: t('reports.income.fields.count'), width: 10, format: 'int' },
-        { header: t('reports.income.fields.net'), width: 14, format: 'money' },
-        { header: t('reports.income.fields.vat'), width: 14, format: 'money' },
-        { header: t('reports.income.fields.gross'), width: 14, format: 'money' },
-      ],
-      rows: summary.documentLines.map((line) => [
-        t(`invoices.docType.${line.docType}`),
-        line.count,
-        line.net,
-        line.vat,
-        line.gross,
-      ]),
-    });
-  };
-
   return (
     <>
       <FilterBar>
@@ -623,7 +601,7 @@ export default function IncomeReport(): ReactElement {
         </Filter>
 
         <Button variant="primary" onClick={() => warnIfBlocked(printIncomeReport(summary, range))}>
-          <IconPrint /> {t('reports.income.pdf')}
+          <IconPrint /> {t('reports.pdf')}
         </Button>
       </FilterBar>
 
@@ -632,7 +610,7 @@ export default function IncomeReport(): ReactElement {
       <ReceiptsSection summary={summary} />
       <OpenInvoicesSection summary={summary} />
       <OtherCreditsSection summary={summary} />
-      <DocumentTypesSection summary={summary} onExport={exportSheet} />
+      <DocumentTypesSection summary={summary} />
     </>
   );
 }
