@@ -1,81 +1,493 @@
 import { listInvoices, money, subscribeToInvoices, type Invoice } from '@garage/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Button } from '../../components/Button';
 import { Filter, FilterBar } from '../../components/FilterBar';
 import { KpiCard, KpiRow } from '../../components/KpiCard';
 import { Table, type Column } from '../../components/Table';
-import { IconCard, IconDoc, IconReports, IconExcel } from '../../icons';
+import { IconCard, IconDoc, IconExcel, IconPrint, IconReports } from '../../icons';
+import { warnIfBlocked } from '../../lib/print';
 import { downloadXlsx } from '../../lib/xlsx';
 import { showError, useAppDispatch } from '../../store';
 import styles from './ReportsPage.module.css';
-import { presetRange, summarise, type DateRange, type IncomeLine } from './incomeRollUp';
-
-/* The periods a garage asks for by name. "Custom" is not in the list — typing a
-   date into either box is what makes it custom, and a preset that has to be
-   selected before the boxes work is a step for nothing. */
-const PRESETS = ['thisMonth', 'lastMonth', 'thisVatPeriod', 'thisYear', 'all'] as const;
+import {
+  PeriodPreset,
+  UNRECORDED_METHOD,
+  isPeriodPreset,
+  moneyInParts,
+  presetRange,
+  summarise,
+  type CreditRow,
+  type DateRange,
+  type DocumentTypeLine,
+  type IncomeMethod,
+  type IncomeSummary,
+  type MethodAmount,
+  type MethodLine,
+  type OpenInvoiceRow,
+} from './incomeRollUp';
+import { printIncomeReport } from './incomeReportDoc';
 
 /**
- * What was billed, over a period the garage picks.
- *
- * One line per kind of document, because that is how the question is actually
- * asked — "how much did we invoice, how much is still owed, how much came in,
- * how much did we give back" is four numbers, not one.
+ * "Custom" is not in the list. When the user types a date, the period becomes custom.
  */
-export default function IncomeReport() {
+const PRESETS: readonly PeriodPreset[] = [
+  PeriodPreset.ThisMonth,
+  PeriodPreset.LastMonth,
+  PeriodPreset.ThisVatPeriod,
+  PeriodPreset.ThisYear,
+  PeriodPreset.All,
+];
+
+/** Gives a stored date as DD/MM/YYYY, from the same date part that the period uses. */
+function dayOf(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split('-');
+
+  return `${day}/${month}/${year}`;
+}
+
+function methodLabel(t: TFunction, method: IncomeMethod): string {
+  if (method === UNRECORDED_METHOD) {
+    return t('reports.income.methods.unrecorded');
+  }
+
+  return t(`payMethods.${method}`);
+}
+
+function partsLabel(t: TFunction, parts: readonly MethodAmount[]): string {
+  if (parts.length === 1) {
+    return methodLabel(t, parts[0].method);
+  }
+
+  return parts.map((part) => `${methodLabel(t, part.method)} ${money(part.amount)}`).join(' + ');
+}
+
+/** The document type and number, with a mark when a credit note took all of it. */
+function DocumentName({ invoice }: { invoice: Invoice }): ReactElement {
   const { t } = useTranslation();
-  const dispatch = useAppDispatch();
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [preset, setPreset] = useState<string>('thisMonth');
-  const [range, setRange] = useState<DateRange>(() => presetRange('thisMonth', new Date()));
 
-  useEffect(() => {
-    let alive = true;
-    const load = () => listInvoices()
-      .then((rows) => { if (alive) setInvoices(rows); })
-      .catch((e) => dispatch(showError(e)));
-    void load();
-    const off = subscribeToInvoices(() => void load());
-    return () => { alive = false; off(); };
-  }, [dispatch]);
+  return (
+    <span>
+      {t(`invoices.docType.${invoice.docType}`)} {invoice.docnum}
+      {invoice.status === 'cancelled' && (
+        <span className={styles.open}> · {t('reports.income.fullyCredited')}</span>
+      )}
+    </span>
+  );
+}
 
-  const summary = useMemo(() => summarise(invoices, range), [invoices, range]);
+/** Money reads from left to right, also on a right-to-left page. */
+function Amount({ value }: { value: number }): ReactElement {
+  return <span dir="ltr">{money(value)}</span>;
+}
 
-  /* Picking a preset fills the boxes; editing a box leaves the preset behind,
-     because the dates on screen are the truth and a label saying "this month"
-     over a range that is not this month would be a lie. */
-  const pick = (id: string) => {
-    setPreset(id);
-    setRange(presetRange(id, new Date()));
-  };
-  const edit = (patch: Partial<DateRange>) => {
-    setPreset('');
-    setRange((prev) => ({ ...prev, ...patch }));
-  };
+function sumRows<Row>(rows: readonly Row[], field: (row: Row) => number): number {
+  return Math.round(rows.reduce((sum, row) => sum + field(row), 0) * 100) / 100;
+}
 
-  const columns: Column<IncomeLine>[] = [
+/** One section of the report: a title, an optional button and a table. */
+function ReportSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }): ReactElement {
+  const { t } = useTranslation();
+
+  return (
+    <section className={styles.tableCard}>
+      <h3 className={styles.tableTitle}>
+        {t(title)}
+        {action}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function MethodsSection({ summary }: { summary: IncomeSummary }): ReactElement {
+  const { t } = useTranslation();
+  const columns: Column<MethodLine>[] = [
     {
-      key: 'docType',
-      header: 'reports.income.fields.docType',
-      sortValue: (l) => l.docType,
-      render: (l) => t(`invoices.docType.${l.docType}`),
+      key: 'method',
+      header: 'reports.income.fields.method',
+      render: (line) => methodLabel(t, line.method),
     },
-    { key: 'count', header: 'reports.income.fields.count', sortValue: (l) => l.count, render: (l) => l.count },
-    { key: 'net', header: 'reports.income.fields.net', sortValue: (l) => l.net, render: (l) => money(l.net) },
-    { key: 'vat', header: 'reports.income.fields.vat', sortValue: (l) => l.vat, render: (l) => money(l.vat) },
     {
-      key: 'gross',
-      header: 'reports.income.fields.gross',
-      sortValue: (l) => l.gross,
+      key: 'count',
+      header: 'reports.income.fields.payments',
+      sortValue: (line) => line.count,
+      render: (line) => line.count,
+    },
+    {
+      key: 'amount',
+      header: 'reports.income.fields.amount',
+      sortValue: (line) => line.amount,
       cellClassName: styles.amount,
-      render: (l) => money(l.gross),
+      render: (line) => <Amount value={line.amount} />,
     },
   ];
 
-  /* Numbers go out as numbers, not as `toFixed(2)` strings: the sheet decides
-     how they are shown, and a bookkeeper who selects the column gets a sum. */
-  const exportSheet = () => {
+  return (
+    <ReportSection title="reports.income.sections.byMethod">
+      <Table
+        columns={columns}
+        rows={summary.methodLines}
+        rowKey={(line) => line.method}
+        emptyKey="reports.income.emptyReceived"
+        footer={summary.methodLines.length > 0 && (
+          <span className={styles.amount}>
+            {t('reports.income.totalReceived')} <Amount value={summary.totals.received} />
+          </span>
+        )}
+      />
+    </ReportSection>
+  );
+}
+
+function ReceiptsSection({ summary }: { summary: IncomeSummary }): ReactElement {
+  const { t } = useTranslation();
+  const columns: Column<Invoice>[] = [
+    {
+      key: 'date',
+      header: 'reports.income.fields.date',
+      sortValue: (invoice) => invoice.issuedAt,
+      render: (invoice) => dayOf(invoice.issuedAt),
+    },
+    {
+      key: 'document',
+      header: 'reports.income.fields.document',
+      render: (invoice) => <DocumentName invoice={invoice} />,
+    },
+    {
+      key: 'customer',
+      header: 'reports.income.fields.customer',
+      sortValue: (invoice) => invoice.customerName ?? '',
+      render: (invoice) => invoice.customerName ?? '-',
+    },
+    {
+      key: 'ticket',
+      header: 'reports.income.fields.ticket',
+      render: (invoice) => invoice.ticketKey ?? '-',
+    },
+    {
+      key: 'methods',
+      header: 'reports.income.fields.method',
+      render: (invoice) => partsLabel(t, moneyInParts(invoice)),
+    },
+    {
+      key: 'amount',
+      header: 'reports.income.fields.amount',
+      sortValue: (invoice) => invoice.total,
+      cellClassName: styles.amount,
+      render: (invoice) => <Amount value={invoice.total} />,
+    },
+  ];
+
+  return (
+    <ReportSection title="reports.income.sections.receipts">
+      <Table
+        columns={columns}
+        rows={summary.receipts}
+        rowKey={(invoice) => invoice.id}
+        emptyKey="reports.income.emptyReceipts"
+      />
+    </ReportSection>
+  );
+}
+
+function OpenInvoicesSection({ summary }: { summary: IncomeSummary }): ReactElement {
+  const { t } = useTranslation();
+  const rows: readonly OpenInvoiceRow[] = summary.openInvoices;
+  const columns: Column<OpenInvoiceRow>[] = [
+    {
+      key: 'date',
+      header: 'reports.income.fields.date',
+      sortValue: (row) => row.invoice.issuedAt,
+      render: (row) => dayOf(row.invoice.issuedAt),
+    },
+    {
+      key: 'document',
+      header: 'reports.income.fields.document',
+      render: (row) => <DocumentName invoice={row.invoice} />,
+    },
+    {
+      key: 'customer',
+      header: 'reports.income.fields.customer',
+      sortValue: (row) => row.invoice.customerName ?? '',
+      render: (row) => row.invoice.customerName ?? '-',
+    },
+    {
+      key: 'ticket',
+      header: 'reports.income.fields.ticket',
+      render: (row) => row.invoice.ticketKey ?? '-',
+    },
+    {
+      key: 'total',
+      header: 'reports.income.fields.amount',
+      sortValue: (row) => row.invoice.total,
+      render: (row) => <Amount value={row.invoice.total} />,
+    },
+    {
+      key: 'paid',
+      header: 'reports.income.fields.paid',
+      sortValue: (row) => row.paid,
+      render: (row) => <Amount value={row.paid} />,
+    },
+    {
+      key: 'credited',
+      header: 'reports.income.fields.credited',
+      sortValue: (row) => row.credited,
+      render: (row) => <Amount value={row.credited} />,
+    },
+    {
+      key: 'open',
+      header: 'reports.income.fields.open',
+      sortValue: (row) => row.open,
+      render: (row) => (
+        <span className={row.open > 0 ? styles.open : styles.clear}>
+          <Amount value={row.open} />
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <ReportSection title="reports.income.sections.openInvoices">
+      <Table
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.invoice.id}
+        emptyKey="reports.income.emptyOpenInvoices"
+        footer={rows.length > 0 && (
+          <span className={styles.amount}>
+            {t('reports.income.totalBilled')} <Amount value={sumRows(rows, (row) => row.invoice.total)} />
+            {' · '}
+            {t('reports.income.totalOpen')} <Amount value={summary.totals.openBalance} />
+          </span>
+        )}
+      />
+    </ReportSection>
+  );
+}
+
+function CreditsSection({ summary }: { summary: IncomeSummary }): ReactElement {
+  const { t } = useTranslation();
+  const columns: Column<CreditRow>[] = [
+    {
+      key: 'date',
+      header: 'reports.income.fields.date',
+      sortValue: (row) => row.note.issuedAt,
+      render: (row) => dayOf(row.note.issuedAt),
+    },
+    {
+      key: 'document',
+      header: 'reports.income.fields.document',
+      render: (row) => <DocumentName invoice={row.note} />,
+    },
+    {
+      key: 'customer',
+      header: 'reports.income.fields.customer',
+      sortValue: (row) => row.note.customerName ?? '',
+      render: (row) => row.note.customerName ?? '-',
+    },
+    {
+      key: 'original',
+      header: 'reports.income.fields.creditsDocument',
+      render: (row) => (row.original === null ? '-' : <DocumentName invoice={row.original} />),
+    },
+    {
+      key: 'net',
+      header: 'reports.income.fields.net',
+      sortValue: (row) => row.note.subtotal,
+      render: (row) => <Amount value={row.note.subtotal} />,
+    },
+    {
+      key: 'vat',
+      header: 'reports.income.fields.vat',
+      sortValue: (row) => row.note.vat,
+      render: (row) => <Amount value={row.note.vat} />,
+    },
+    {
+      key: 'gross',
+      header: 'reports.income.fields.gross',
+      sortValue: (row) => row.note.total,
+      cellClassName: styles.amount,
+      render: (row) => <Amount value={row.note.total} />,
+    },
+  ];
+
+  return (
+    <ReportSection title="reports.income.sections.credits">
+      <Table
+        columns={columns}
+        rows={summary.credits}
+        rowKey={(row) => row.note.id}
+        emptyKey="reports.income.emptyCredits"
+        footer={summary.credits.length > 0 && (
+          <span className={styles.amount}>
+            {t('reports.income.totalCredited')} <Amount value={summary.totals.credited} />
+          </span>
+        )}
+      />
+    </ReportSection>
+  );
+}
+
+function DocumentTypesSection({ summary, onExport }: { summary: IncomeSummary; onExport: () => void }): ReactElement {
+  const { t } = useTranslation();
+  const columns: Column<DocumentTypeLine>[] = [
+    {
+      key: 'docType',
+      header: 'reports.income.fields.docType',
+      sortValue: (line) => line.docType,
+      render: (line) => t(`invoices.docType.${line.docType}`),
+    },
+    {
+      key: 'count',
+      header: 'reports.income.fields.count',
+      sortValue: (line) => line.count,
+      render: (line) => line.count,
+    },
+    {
+      key: 'net',
+      header: 'reports.income.fields.net',
+      sortValue: (line) => line.net,
+      render: (line) => <Amount value={line.net} />,
+    },
+    {
+      key: 'vat',
+      header: 'reports.income.fields.vat',
+      sortValue: (line) => line.vat,
+      render: (line) => <Amount value={line.vat} />,
+    },
+    {
+      key: 'gross',
+      header: 'reports.income.fields.gross',
+      sortValue: (line) => line.gross,
+      cellClassName: styles.amount,
+      render: (line) => <Amount value={line.gross} />,
+    },
+  ];
+
+  return (
+    <ReportSection
+      title="reports.income.breakdown"
+      action={<Button onClick={onExport}><IconExcel /> {t('reports.export')}</Button>}
+    >
+      <Table
+        columns={columns}
+        rows={summary.documentLines}
+        rowKey={(line) => line.docType}
+        emptyKey="reports.income.empty"
+      />
+    </ReportSection>
+  );
+}
+
+function SummaryCards({ summary }: { summary: IncomeSummary }): ReactElement {
+  const { totals } = summary;
+
+  return (
+    <KpiRow>
+      <KpiCard
+        label="reports.income.kpi.received"
+        sub="reports.income.kpi.receivedSub"
+        value={money(totals.received)}
+        tone="ok"
+        icon={<IconCard />}
+      />
+      <KpiCard
+        label="reports.income.kpi.billed"
+        sub="reports.income.kpi.billedSub"
+        value={money(totals.billed)}
+        icon={<IconReports />}
+      />
+      <KpiCard
+        label="reports.income.kpi.net"
+        sub="reports.income.kpi.netSub"
+        value={money(totals.billedNet)}
+        icon={<IconDoc />}
+      />
+      <KpiCard
+        label="reports.income.kpi.vat"
+        sub="reports.income.kpi.vatSub"
+        value={money(totals.billedVat)}
+        tone="warn"
+        icon={<IconDoc />}
+      />
+      <KpiCard
+        label="reports.income.kpi.credited"
+        sub="reports.income.kpi.creditedSub"
+        value={money(totals.credited)}
+        tone="danger"
+        icon={<IconCard />}
+      />
+      <KpiCard
+        label="reports.income.kpi.openBalance"
+        sub="reports.income.kpi.openBalanceSub"
+        value={money(totals.openBalance)}
+        tone="navy"
+        icon={<IconDoc />}
+      />
+    </KpiRow>
+  );
+}
+
+/**
+ * The income of the garage over a period that the garage selects:
+ * the money that arrived by payment method, the receipts, the tax invoices
+ * on open account, and the credit notes.
+ */
+export default function IncomeReport(): ReactElement {
+  const { t } = useTranslation();
+  const dispatch = useAppDispatch();
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [preset, setPreset] = useState<PeriodPreset | null>(PeriodPreset.ThisMonth);
+  const [range, setRange] = useState<DateRange>(() => presetRange(PeriodPreset.ThisMonth, new Date()));
+
+  useEffect(() => {
+    let isMounted = true;
+    const load = (): Promise<void> => listInvoices()
+      .then((rows) => {
+        if (isMounted) {
+          setInvoices(rows);
+        }
+      })
+      .catch((error: unknown) => {
+        dispatch(showError(error));
+      });
+
+    void load();
+    const unsubscribe = subscribeToInvoices(() => void load());
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [dispatch]);
+
+  const summary: IncomeSummary = useMemo(() => summarise(invoices, range), [invoices, range]);
+
+  const pickPreset = (value: string): void => {
+    if (!isPeriodPreset(value)) {
+      return;
+    }
+
+    setPreset(value);
+    setRange(presetRange(value, new Date()));
+  };
+
+  /**
+   * A typed date removes the preset name.
+   * The dates on the screen are the truth, and "this month" over other dates is false.
+   */
+  const editRange = (patch: Partial<DateRange>): void => {
+    setPreset(null);
+    setRange((previous) => ({ ...previous, ...patch }));
+  };
+
+  /**
+   * The cells are numbers and not formatted text.
+   * Thus the sheet formats them, and the accountant can sum a column.
+   */
+  const exportSheet = (): void => {
     downloadXlsx(`income-${range.from || 'start'}-${range.to || 'today'}`, {
       name: t('reports.tabs.income'),
       columns: [
@@ -85,8 +497,12 @@ export default function IncomeReport() {
         { header: t('reports.income.fields.vat'), width: 14, format: 'money' },
         { header: t('reports.income.fields.gross'), width: 14, format: 'money' },
       ],
-      rows: summary.lines.map((l) => [
-        t(`invoices.docType.${l.docType}`), l.count, l.net, l.vat, l.gross,
+      rows: summary.documentLines.map((line) => [
+        t(`invoices.docType.${line.docType}`),
+        line.count,
+        line.net,
+        line.vat,
+        line.gross,
       ]),
     });
   };
@@ -96,10 +512,10 @@ export default function IncomeReport() {
       <FilterBar>
         <Filter label="reports.income.filters.period">
           {(id) => (
-            <select id={id} value={preset} onChange={(e) => pick(e.target.value)}>
-              {preset === '' && <option value="">{t('reports.income.periods.custom')}</option>}
-              {PRESETS.map((p) => (
-                <option key={p} value={p}>{t(`reports.income.periods.${p}`)}</option>
+            <select id={id} value={preset ?? ''} onChange={(event) => pickPreset(event.target.value)}>
+              {preset === null && <option value="">{t('reports.income.periods.custom')}</option>}
+              {PRESETS.map((option) => (
+                <option key={option} value={option}>{t(`reports.income.periods.${option}`)}</option>
               ))}
             </select>
           )}
@@ -107,68 +523,27 @@ export default function IncomeReport() {
 
         <Filter label="reports.income.filters.from">
           {(id) => (
-            <input id={id} type="date" value={range.from} onChange={(e) => edit({ from: e.target.value })} />
+            <input id={id} type="date" value={range.from} onChange={(event) => editRange({ from: event.target.value })} />
           )}
         </Filter>
 
         <Filter label="reports.income.filters.to">
           {(id) => (
-            <input id={id} type="date" value={range.to} onChange={(e) => edit({ to: e.target.value })} />
+            <input id={id} type="date" value={range.to} onChange={(event) => editRange({ to: event.target.value })} />
           )}
         </Filter>
+
+        <Button variant="primary" onClick={() => warnIfBlocked(printIncomeReport(summary, range))}>
+          <IconPrint /> {t('reports.income.pdf')}
+        </Button>
       </FilterBar>
 
-      <KpiRow>
-        <KpiCard
-          label="reports.income.kpi.billed"
-          sub="reports.income.kpi.billedSub"
-          value={money(summary.billed)}
-          tone="ok"
-          icon={<IconReports />}
-        />
-        <KpiCard
-          label="reports.income.kpi.net"
-          sub="reports.income.kpi.netSub"
-          value={money(summary.billedNet)}
-          icon={<IconDoc />}
-        />
-        <KpiCard
-          label="reports.income.kpi.vat"
-          sub="reports.income.kpi.vatSub"
-          value={money(summary.billedVat)}
-          tone="warn"
-          icon={<IconDoc />}
-        />
-        {/* Beside what was billed, never inside it: a receipt is income already
-            counted, arriving. Adding the two counts the same work twice. */}
-        <KpiCard
-          label="reports.income.kpi.collected"
-          sub="reports.income.kpi.collectedSub"
-          value={money(summary.collected)}
-          icon={<IconCard />}
-        />
-        <KpiCard
-          label="reports.income.kpi.credited"
-          sub="reports.income.kpi.creditedSub"
-          value={money(summary.credited)}
-          tone="danger"
-          icon={<IconCard />}
-        />
-      </KpiRow>
-
-      <section className={styles.tableCard}>
-        <h3 className={styles.tableTitle}>
-          {t('reports.income.breakdown')}
-          <Button onClick={exportSheet}><IconExcel /> {t('reports.export')}</Button>
-        </h3>
-
-        <Table
-          columns={columns}
-          rows={summary.lines}
-          rowKey={(l) => l.docType}
-          emptyKey="reports.income.empty"
-        />
-      </section>
+      <SummaryCards summary={summary} />
+      <MethodsSection summary={summary} />
+      <ReceiptsSection summary={summary} />
+      <OpenInvoicesSection summary={summary} />
+      <CreditsSection summary={summary} />
+      <DocumentTypesSection summary={summary} onExport={exportSheet} />
     </>
   );
 }

@@ -48,6 +48,12 @@ const BACKUP_TAB: TabDef<ReportId> = { id: 'backup', label: 'reports.tabs.backup
 const ACTION_TABS: readonly ReportId[] = ['bookkeeping', 'backup'];
 
 /**
+ * The tabs that print their own sheet.
+ * The print button of the page prints the screen, thus these tabs do not show it.
+ */
+const OWN_SHEET_TABS: readonly ReportId[] = ['income'];
+
+/**
  * The query parameter that the Google connection puts on the address
  * when it sends the browser back, and the result values it can have.
  */
@@ -67,6 +73,7 @@ export default function ReportsPage({ tickets }: { tickets: Ticket[] }) {
   const [tab, setTab] = useState<ReportId>(driveResult === null ? 'income' : 'backup');
   const tabs: readonly TabDef<ReportId>[] = isGarageAdmin() ? [...TABS, BACKUP_TAB] : TABS;
   const isActionTab = ACTION_TABS.includes(tab);
+  const hasPagePrint: boolean = !isActionTab && !OWN_SHEET_TABS.includes(tab);
 
   /**
    * The browser comes back from Google with the result on the address.
@@ -102,7 +109,7 @@ export default function ReportsPage({ tickets }: { tickets: Ticket[] }) {
              exports its own columns, so its button lives with its table.
              Not on the bookkeeping export: it is a screen of actions, not a
              report, and there is nothing on it worth a sheet of paper. */
-          isActionTab ? undefined : (
+          !hasPagePrint ? undefined : (
             <Button onClick={() => window.print()}>
               <IconPrint /> {t('reports.print')}
             </Button>
