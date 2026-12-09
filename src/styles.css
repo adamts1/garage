@@ -1564,6 +1564,16 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
    height, so the pager's auto margin pushes it to the bottom. */
 .main-content > .panel:has(.pager-foot) { flex: 1 0 auto; display: flex; flex-direction: column; }
 .main-content > .panel:has(.pager-foot) > :has(.pager-foot) { flex: 1 0 auto; display: flex; flex-direction: column; }
+/**
+ * In a tab panel, the table card is one level deeper.
+ * Only the last card grows. When a page has more tables, as the income report has,
+ * the cards before the last one keep their pager under their own table.
+ */
+.main-content > .panel:has(.pager-foot) > [role="tabpanel"] > :last-child:has(.pager-foot) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
 .pager-foot {
   margin-top: auto;
   position: sticky;
