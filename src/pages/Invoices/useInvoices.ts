@@ -107,7 +107,7 @@ export function useInvoices() {
       try {
         // The same wait message as the ticket page (see useTicketPage's credit).
         const { cancelled, note, refunded } = await run(answer.refundToCard ? 'busy.refundingCard' : 'busy.crediting',
-          () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundMethod));
+          () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundParts));
         setInvoices(await listInvoices());
         /* Money that went back to a card gets the same confirmation a payment
            does — the approval is what the customer will ask for. */

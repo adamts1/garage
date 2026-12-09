@@ -9,7 +9,7 @@
  * All the other printed documents of the app do the same.
  */
 
-import { DEBT_REDUCTION, esc, letterheadHtml, money, payMethodHe, type Invoice, type RefundMethod } from '@garage/shared';
+import { DEBT_REDUCTION, esc, letterheadHtml, money, payMethodHe, type Invoice, type RefundPart } from '@garage/shared';
 import { DOC_LABEL, printDocument } from '../../lib/print';
 import {
   UNRECORDED_METHOD,
@@ -113,17 +113,33 @@ function documentName(invoice: Invoice): string {
   return esc(name);
 }
 
-/** Tells how the money of a credit note went back. */
-function refundLabel(method: RefundMethod | null): string {
-  if (method === null) {
+/** Gives one refund part as text: the method and the amount. */
+function refundPartLabel(part: RefundPart): string {
+  if (part.method === DEBT_REDUCTION) {
+    return `הקטנת חוב ${money(part.amount)}`;
+  }
+
+  return `${payMethodHe(part.method) ?? part.method} ${money(part.amount)}`;
+}
+
+/**
+ * Tells how the money of a credit note went back.
+ * One part gives a short text. More parts give each method with its amount.
+ */
+function refundLabel(parts: readonly RefundPart[] | null): string {
+  if (parts === null) {
     return 'אופן ההחזר לא צוין';
   }
 
-  if (method === DEBT_REDUCTION) {
+  if (parts.length > 1) {
+    return `החזר מפוצל: ${parts.map(refundPartLabel).join(' + ')}`;
+  }
+
+  if (parts[0].method === DEBT_REDUCTION) {
     return 'הקטנת חוב - לא הוחזר כסף';
   }
 
-  return `הוחזר: ${payMethodHe(method) ?? method}`;
+  return `הוחזר: ${payMethodHe(parts[0].method) ?? parts[0].method}`;
 }
 
 /**
@@ -135,7 +151,7 @@ function creditRowsHtml(credits: readonly CreditLine[], columnCount: number): st
     .map((line) => {
       const otherPeriod: string = line.isInPeriod ? '' : ' <span class="other">(בתקופה אחרת)</span>';
       const text: string = `↳ חשבונית זיכוי ${esc(line.note.docnum)} · ${esc(dayOf(line.note.issuedAt))} · `
-        + `<span class="how">${esc(refundLabel(line.method))}</span>${otherPeriod}`;
+        + `<span class="how">${esc(refundLabel(line.parts))}</span>${otherPeriod}`;
 
       return `<tr class="credit"><td></td><td colspan="${columnCount - 2}">${text}</td>`
         + `<td class="n minus">${moneyCell(-line.note.total)}</td></tr>`;
@@ -299,7 +315,7 @@ function otherCreditsHtml(summary: IncomeSummary): string {
     { header: 'מסמך', width: 17, cell: (row) => documentName(row.note) },
     { header: 'לקוח', width: 15, cell: (row) => textCell(row.note.customerName) },
     { header: 'זיכוי על', width: 19, cell: (row) => (row.original === null ? '-' : documentName(row.original)) },
-    { header: 'אופן ההחזר', width: 17, cell: (row) => esc(refundLabel(row.method)) },
+    { header: 'אופן ההחזר', width: 17, cell: (row) => esc(refundLabel(row.parts)) },
     { header: 'לפני מע״מ', width: 11, isNumber: true, cell: (row) => moneyCell(row.note.subtotal) },
     { header: 'סה״כ', width: 11, isNumber: true, cell: (row) => moneyCell(row.note.total) },
   ];

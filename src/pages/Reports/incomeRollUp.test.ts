@@ -42,7 +42,7 @@ function makeDocument(override: Partial<Invoice>): Invoice {
     cancelledBy: null,
     creditsInvoiceId: null,
     paysInvoiceId: null,
-    refundMethod: null,
+    refundParts: null,
     createdAt: '2026-08-05T10:00:00.000Z',
     ...override,
   };
@@ -237,7 +237,7 @@ describe('summarise: refunds under their bills', () => {
       payMethod: null,
       total: 200,
       creditsInvoiceId: bill.id,
-      refundMethod: 'bit',
+      refundParts: [{ method: 'bit', amount: 200 }],
     });
 
     const summary = summarise([bill, note], ALL);
@@ -248,7 +248,7 @@ describe('summarise: refunds under their bills', () => {
     ]);
     expect(summary.totals.refunded).toBe(200);
     expect(summary.totals.receivedNet).toBe(300);
-    expect(summary.receipts[0].credits[0].method).toBe('bit');
+    expect(summary.receipts[0].credits[0].parts).toEqual([{ method: 'bit', amount: 200 }]);
   });
 
   it('gives an old note on a card bill the card as its method', () => {
@@ -259,7 +259,7 @@ describe('summarise: refunds under their bills', () => {
       creditsInvoiceId: bill.id,
     });
 
-    expect(summarise([bill, note], ALL).receipts[0].credits[0].method).toBe('card');
+    expect(summarise([bill, note], ALL).receipts[0].credits[0].parts).toEqual([{ method: 'card', amount: 118 }]);
   });
 
   it('puts an old note on a cash bill under "not recorded"', () => {
@@ -272,8 +272,68 @@ describe('summarise: refunds under their bills', () => {
 
     const summary = summarise([bill, note], ALL);
 
-    expect(summary.receipts[0].credits[0].method).toBeNull();
+    expect(summary.receipts[0].credits[0].parts).toBeNull();
     expect(summary.methodLines.find((line) => line.method === UNRECORDED_METHOD)?.refunded).toBe(118);
+  });
+
+  it('splits one note between card and cash', () => {
+    const bill: Invoice = makeDocument({
+      payMethod: null,
+      total: 1000,
+      payments: [
+        { method: 'card', amount: 500 },
+        { method: 'cash', amount: 500 },
+      ],
+    });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      total: 1000,
+      creditsInvoiceId: bill.id,
+      refundParts: [
+        { method: 'card', amount: 500 },
+        { method: 'cash', amount: 500 },
+      ],
+    });
+
+    const summary = summarise([bill, note], ALL);
+
+    expect(summary.methodLines).toEqual([
+      { method: 'cash', count: 1, received: 500, refunded: 500, net: 0 },
+      { method: 'card', count: 1, received: 500, refunded: 500, net: 0 },
+    ]);
+    expect(summary.totals.receivedNet).toBe(0);
+  });
+
+  it('does not count the debt part of a note as money that went back', () => {
+    const bill: Invoice = makeDocument({
+      docType: 'tax_invoice',
+      payMethod: null,
+      total: 1000,
+    });
+    const receipt: Invoice = makeDocument({
+      docType: 'receipt',
+      payMethod: 'card',
+      total: 600,
+      paysInvoiceId: bill.id,
+    });
+    const note: Invoice = makeDocument({
+      docType: 'credit_note',
+      payMethod: null,
+      total: 700,
+      creditsInvoiceId: bill.id,
+      refundParts: [
+        { method: 'debt_reduction', amount: 400 },
+        { method: 'card', amount: 300 },
+      ],
+    });
+
+    const summary = summarise([bill, receipt, note], ALL);
+
+    expect(summary.totals.refunded).toBe(300);
+    expect(summary.methodLines).toEqual([
+      { method: 'card', count: 1, received: 600, refunded: 300, net: 300 },
+    ]);
   });
 
   it('does not count a debt reduction as money that went back', () => {
@@ -290,7 +350,7 @@ describe('summarise: refunds under their bills', () => {
 
     const summary = summarise([bill, note], ALL);
 
-    expect(summary.openInvoices[0].credits[0].method).toBe('debt_reduction');
+    expect(summary.openInvoices[0].credits[0].parts).toEqual([{ method: 'debt_reduction', amount: 18 }]);
     expect(summary.totals.refunded).toBe(0);
     expect(summary.methodLines).toEqual([]);
   });
@@ -301,7 +361,7 @@ describe('summarise: refunds under their bills', () => {
       docType: 'credit_note',
       payMethod: null,
       creditsInvoiceId: bill.id,
-      refundMethod: 'cash',
+      refundParts: [{ method: 'cash', amount: 118 }],
       issuedAt: '2026-08-03T10:00:00.000Z',
     });
 
@@ -311,7 +371,7 @@ describe('summarise: refunds under their bills', () => {
     expect(july.receipts[0].credits[0].isInPeriod).toBe(false);
     expect(july.totals.refunded).toBe(0);
     expect(august.otherCredits.map((row) => row.note.id)).toEqual([note.id]);
-    expect(august.otherCredits[0].method).toBe('cash');
+    expect(august.otherCredits[0].parts).toEqual([{ method: 'cash', amount: 118 }]);
     expect(august.totals.refunded).toBe(118);
   });
 });

@@ -1,4 +1,4 @@
-import { DEBT_REDUCTION, listInvoices, money, subscribeToInvoices, type Invoice, type RefundMethod } from '@garage/shared';
+import { DEBT_REDUCTION, listInvoices, money, subscribeToInvoices, type Invoice, type RefundPart } from '@garage/shared';
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -65,17 +65,33 @@ function partsLabel(t: TFunction, parts: readonly MethodAmount[]): string {
   return parts.map((part) => `${methodLabel(t, part.method)} ${money(part.amount)}`).join(' + ');
 }
 
-/** Tells how the money of a credit note went back. */
-function refundLabel(t: TFunction, method: RefundMethod | null): string {
-  if (method === null) {
+/** Gives one refund part as text: the method and the amount. */
+function refundPartLabel(t: TFunction, part: RefundPart): string {
+  if (part.method === DEBT_REDUCTION) {
+    return t('reports.income.refund.debtPart', { amount: money(part.amount) });
+  }
+
+  return `${t(`payMethods.${part.method}`)} ${money(part.amount)}`;
+}
+
+/**
+ * Tells how the money of a credit note went back.
+ * One part gives a short text. More parts give each method with its amount.
+ */
+function refundLabel(t: TFunction, parts: readonly RefundPart[] | null): string {
+  if (parts === null) {
     return t('reports.income.refund.unknown');
   }
 
-  if (method === DEBT_REDUCTION) {
+  if (parts.length > 1) {
+    return t('reports.income.refund.split', { parts: parts.map((part) => refundPartLabel(t, part)).join(' + ') });
+  }
+
+  if (parts[0].method === DEBT_REDUCTION) {
     return t('reports.income.refund.debtReduction');
   }
 
-  return t('reports.income.refund.method', { method: t(`payMethods.${method}`) });
+  return t('reports.income.refund.method', { method: t(`payMethods.${parts[0].method}`) });
 }
 
 /**
@@ -95,7 +111,7 @@ function CreditLines({ credits }: { credits: readonly CreditLine[] }): ReactElem
         <li key={line.note.id}>
           <span>↳ {t('invoices.docType.credit_note')} {line.note.docnum}</span>
           <span>{dayOf(line.note.issuedAt)}</span>
-          <span className={styles.refundMethod}>{refundLabel(t, line.method)}</span>
+          <span className={styles.refundMethod}>{refundLabel(t, line.parts)}</span>
           {!line.isInPeriod && <span className={styles.otherPeriod}>{t('reports.income.otherPeriod')}</span>}
           <span className={styles.open}>
             <Amount value={-line.note.total} />
@@ -365,7 +381,7 @@ function OtherCreditsSection({ summary }: { summary: IncomeSummary }): ReactElem
     {
       key: 'refundMethod',
       header: 'reports.income.fields.refundMethod',
-      render: (row) => refundLabel(t, row.method),
+      render: (row) => refundLabel(t, row.parts),
     },
     {
       key: 'net',

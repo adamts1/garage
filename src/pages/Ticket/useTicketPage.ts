@@ -769,7 +769,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
          most of a minute (staging, 2026-11-26: Pelecard 2-43 s, iCount ~1 s).
          The wait says so, rather than blaming the invoice for it. */
       const { cancelled, note, refunded } = await run(answer.refundToCard ? 'busy.refundingCard' : 'busy.crediting',
-        () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundMethod));
+        () => creditInvoice(invoice.id, answer.amount, answer.reason, answer.refundToCard, answer.refundParts));
       setTicketDocs(await listTicketInvoices(ticket.k));
 
       if (cancelled) {

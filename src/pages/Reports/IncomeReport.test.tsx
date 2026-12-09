@@ -36,7 +36,7 @@ function makeDocument(override: Partial<Invoice>): Invoice {
     cancelledBy: null,
     creditsInvoiceId: null,
     paysInvoiceId: null,
-    refundMethod: null,
+    refundParts: null,
     createdAt: '2026-08-05T10:00:00.000Z',
     ...override,
   };
@@ -68,7 +68,7 @@ const INVOICES: Invoice[] = [
     payMethod: null,
     total: 50,
     creditsInvoiceId: 'paid-split',
-    refundMethod: 'cash',
+    refundParts: [{ method: 'cash', amount: 50 }],
   }),
 ];
 

@@ -22,11 +22,11 @@ import {
   owedRemainder,
   paidTotal,
   payMethod,
-  refundMethodOf,
+  refundPartsOf,
   type Invoice,
   type InvoiceDocType,
   type PayMethod,
-  type RefundMethod,
+  type RefundPart,
 } from '@garage/shared';
 import { localDay } from './localDay';
 
@@ -81,8 +81,8 @@ export interface MethodLine {
 /** A credit note, as the report shows it under its bill. */
 export interface CreditLine {
   note: Invoice;
-  /** Null when neither the note nor the bill tells the method. */
-  method: RefundMethod | null;
+  /** How the money went back. Null when neither the note nor the bill tells it. */
+  parts: RefundPart[] | null;
   /**
    * False for a note from another period. The bill shows all its notes,
    * but only the notes of the period count in the totals.
@@ -119,7 +119,7 @@ export interface OpenInvoiceRow {
 /** A credit note of the period whose bill is not in the lists of the period. */
 export interface CreditRow {
   note: Invoice;
-  method: RefundMethod | null;
+  parts: RefundPart[] | null;
   /** Null when the bill is not in the list, or the note is older than the link. */
   original: Invoice | null;
 }
@@ -225,15 +225,16 @@ export function moneyInParts(invoice: Invoice): MethodAmount[] {
 }
 
 /**
- * Gives the method row of a refund, or null when no money went back.
- * A refund without a known method goes to the "not recorded" row.
+ * Gives the money that went back, by method row.
+ * A debt reduction gives no money back, thus it has no row.
+ * A note without known parts goes to the "not recorded" row for its full total.
  */
-function refundRow(method: RefundMethod | null): IncomeMethod | null {
-  if (method === DEBT_REDUCTION) {
-    return null;
+function refundAmounts(line: CreditLine): MethodAmount[] {
+  if (line.parts === null) {
+    return [{ method: UNRECORDED_METHOD, amount: line.note.total }];
   }
 
-  return method ?? UNRECORDED_METHOD;
+  return line.parts.flatMap((part) => (part.method === DEBT_REDUCTION ? [] : [{ method: part.method, amount: part.amount }]));
 }
 
 function sumMethodLines(receipts: readonly Invoice[], refunds: readonly CreditLine[]): MethodLine[] {
@@ -243,9 +244,11 @@ function sumMethodLines(receipts: readonly Invoice[], refunds: readonly CreditLi
     .map((method) => {
       const ofMethod: MethodAmount[] = parts.filter((part) => part.method === method);
       const received: number = roundMoney(ofMethod.reduce((sum, part) => sum + part.amount, 0));
-      const refunded: number = sumOf(
-        refunds.filter((line) => refundRow(line.method) === method).map((line) => line.note),
-        (note) => note.total,
+      const refunded: number = roundMoney(
+        refunds
+          .flatMap(refundAmounts)
+          .filter((part) => part.method === method)
+          .reduce((sum, part) => sum + part.amount, 0),
       );
 
       return {
@@ -262,7 +265,7 @@ function sumMethodLines(receipts: readonly Invoice[], refunds: readonly CreditLi
 function buildCreditLine(note: Invoice, allInvoices: readonly Invoice[], range: DateRange): CreditLine {
   return {
     note,
-    method: refundMethodOf(note, allInvoices),
+    parts: refundPartsOf(note, allInvoices),
     isInPeriod: isInRange(note, range),
   };
 }
@@ -304,7 +307,7 @@ function buildCreditRow(note: Invoice, allInvoices: readonly Invoice[]): CreditR
 
   return {
     note,
-    method: refundMethodOf(note, allInvoices),
+    parts: refundPartsOf(note, allInvoices),
     original: original ?? null,
   };
 }
@@ -343,10 +346,7 @@ export function summarise(allInvoices: readonly Invoice[], range: DateRange): In
    */
   const listedBillIds: Set<string> = new Set(bills.map((bill) => bill.id));
   const refunds: CreditLine[] = creditNotes.map((note) => buildCreditLine(note, allInvoices, range));
-  const refunded: number = sumOf(
-    refunds.filter((line) => refundRow(line.method) !== null).map((line) => line.note),
-    (note) => note.total,
-  );
+  const refunded: number = roundMoney(refunds.flatMap(refundAmounts).reduce((sum, part) => sum + part.amount, 0));
   const received: number = roundMoney(receipts.flatMap(moneyInParts).reduce((sum, part) => sum + part.amount, 0));
 
   const totals: IncomeTotals = {

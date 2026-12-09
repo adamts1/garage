@@ -183,10 +183,49 @@ function standaloneRow(garageId: string, provider: string, key: string, r: Stand
    than stored, because the column it lands in is read back as a code. */
 const PAY_METHODS = ['cash', 'card', 'bit', 'bank_transfer', 'cheque', 'other'];
 /**
- * Mirrors REFUND_METHODS in packages/shared/src/refund.ts.
- * The payment methods, and 'debt_reduction' for a credit that gives no money back.
+ * Mirrors REFUND_METHODS in packages/shared/src/payment.ts.
+ * The payment methods, and 'debt_reduction' for a part that gives no money back.
  */
 const REFUND_METHODS = [...PAY_METHODS, 'debt_reduction'];
+
+interface RefundPart {
+  method: string;
+  amount: number;
+}
+
+/**
+ * Reads the refund parts of a credit request.
+ * Absent gives null: an old client sends none, and the column stays null.
+ * A text is the reason that the request is refused.
+ */
+function readRefundParts(raw: unknown): RefundPart[] | null | string {
+  if (raw === undefined || raw === null) {
+    return null;
+  }
+
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return 'refund_parts must be a non-empty list';
+  }
+
+  const parts: RefundPart[] = [];
+
+  for (const item of raw) {
+    const method: unknown = item?.method;
+    const amount: number = round2(Number(item?.amount));
+
+    if (typeof method !== 'string' || !REFUND_METHODS.includes(method)) {
+      return `unknown refund method: ${String(method)}`;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return 'each refund part needs a positive amount';
+    }
+
+    parts.push({ method, amount });
+  }
+
+  return parts;
+}
 /* Mirrors CARD_TYPES in packages/shared/src/payment.ts. */
 const CARD_TYPES = ['visa', 'mastercard', 'amex', 'diners', 'isracard'];
 
@@ -1177,14 +1216,11 @@ Deno.serve(async (req) => {
 
       /**
        * How the money goes back, for the income report.
-       * A refund through the clearing provider always goes to the card.
-       * An old client sends no value, and the column stays null.
+       * The sum is checked below, when the total of the note is known.
        */
-      const refundMethod: string | null = body.refund_to_card === true
-        ? 'card'
-        : (typeof body.refund_method === 'string' ? body.refund_method : null);
-      if (refundMethod !== null && !REFUND_METHODS.includes(refundMethod)) {
-        return json({ error: `unknown refund_method: ${refundMethod}` }, 400);
+      const refundParts = readRefundParts(body.refund_parts);
+      if (typeof refundParts === 'string') {
+        return json({ error: refundParts }, 400);
       }
 
       /* Money going back to a customer is an admin's call — the same line the
@@ -1260,6 +1296,15 @@ Deno.serve(async (req) => {
         : { subtotal: exactNet, vat: round2(requested - exactNet), total: requested };
       const { subtotal, vat, total } = priced;
 
+      /**
+       * The parts must add up to the note, or the report shows a refund
+       * that is different from the document.
+       */
+      if (refundParts !== null && round2(refundParts.reduce((sum, part) => sum + part.amount, 0)) !== round2(total)) {
+        await release('refund parts do not add up');
+        return json({ error: `the refund parts do not add up to the credit (${total})`, total }, 400);
+      }
+
       /* ---- money back to the card, BEFORE the document ----
          Asked for by the dialog when the bill was paid by a card the
          clearing provider charged. The money goes first: a credit note that
@@ -1299,7 +1344,7 @@ Deno.serve(async (req) => {
         ticket_key: inv.ticket_key,
         doc_type: 'credit_note',
         credits_invoice_id: inv.id,
-        refund_method: refundMethod,
+        refund_parts: refundParts,
         provider: inv.provider,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
