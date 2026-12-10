@@ -17,4 +17,7 @@ export * from './onboarding/garage.ts';
 export * from './onboarding/onboard.ts';
 export * from './onboarding/payments.ts';
 export * from './onboarding/rules.ts';
+export * from './restore/asNewGarage.ts';
+export * from './restore/backupFile.ts';
+export * from './restore/restore.ts';
 export type * from './types.ts';
