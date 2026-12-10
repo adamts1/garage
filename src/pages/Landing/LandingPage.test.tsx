@@ -58,5 +58,19 @@ describe('LandingPage', () => {
     render(<LandingPage lang="he" />);
     expect(screen.getByRole('link', { name: /App Store/ }).getAttribute('href')).toContain('apps.apple.com');
   });
+
+  it('opens a screenshot large and closes it back to the page', () => {
+    render(<LandingPage lang="he" />);
+    const opener = screen.getAllByRole('button', { name: /^הגדלת התמונה: לוח העבודות/ })[0];
+
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: /לוח העבודות/ });
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('/marketing/images/shot-board.webp');
+
+    fireEvent.click(screen.getByRole('button', { name: 'חזרה לגודל רגיל' }));
+    expect(screen.queryByRole('dialog', { name: /לוח העבודות/ })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
