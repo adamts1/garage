@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { EnvironmentInfo, GarageOverview, Letterhead } from '../../api/types';
 import { CopyValue, EnvName, KeyValue, Modal, Pill } from '../../components';
 import { formatDate } from '../../lib/format';
+import { DeleteGarage } from './DeleteGarage';
 import styles from './GarageDetails.module.css';
 import { InvoicingSwitch } from './InvoicingSwitch';
 import { ServicePill } from './ServicePill';
@@ -35,10 +36,12 @@ function Card({ title, status, children }: { title: string; status?: ReactNode; 
 }
 
 /** Everything known about one garage, in a side drawer. */
-export function GarageDetails({ garage: g, env, onChanged, onClose }: {
+export function GarageDetails({ garage: g, env, onChanged, onDeleted, onClose }: {
   garage: GarageOverview;
   env: EnvironmentInfo;
   onChanged: () => void;
+  /** The garage is gone: the page loads the list again and closes the drawer. */
+  onDeleted: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -140,6 +143,8 @@ export function GarageDetails({ garage: g, env, onChanged, onClose }: {
       <Card title="console.garages.letterhead">
         {letterhead.length ? <KeyValue items={letterhead} /> : <p className={styles.muted}>{t('console.garages.noLetterhead')}</p>}
       </Card>
+
+      <DeleteGarage env={env.id} garage={g} onDialog={setConfirming} onDeleted={onDeleted} />
     </Modal>,
     document.body,
   );
