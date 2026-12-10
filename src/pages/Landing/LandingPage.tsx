@@ -96,7 +96,7 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
           * The explanation and the buttons follow in the next section.
           */}
         <section id="top" className={styles.hero}>
-          <h1>{copy.hero.title[0]}<br /><span className={styles.heroTagline}>{copy.hero.title[1]}</span></h1>
+          <h1>{copy.hero.title[0]}<span className={styles.heroTagline}>{copy.hero.title[1]}</span></h1>
         </section>
 
         <section id="intro" className={`${styles.section} ${styles.tinted}`}>

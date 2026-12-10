@@ -130,10 +130,12 @@
 /**
  * The line under the name is small, so the name stays the main element.
  * It stays inside the h1, because search engines give weight to its words.
+ * It is a block of its own, so the large line height of the name
+ * does not add space above it.
  */
 .heroTagline {
-  display: inline-block;
-  margin-top: 16px;
+  display: block;
+  margin-top: 2px;
   color: #a9c1ea;
   font-size: clamp(18px, 2.2vw, 26px);
   font-weight: 600;
@@ -197,7 +199,7 @@
 
 /* ---------- cards ---------- */
 
-.feature, .step { display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 16px; }
+.feature, .step { display: flex; flex-direction: column; gap: 12px; padding: 28px; }
 .feature { background: var(--tint); }
 .feature p, .step p, .reason p { color: var(--body); }
 
