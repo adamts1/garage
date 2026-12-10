@@ -95,3 +95,65 @@
   color: var(--muted-d);
   margin: 0;
 }
+
+/* The delete block: the last card of the drawer, set apart from the cards that only show. */
+.dangerCard {
+  border-color: var(--danger);
+  margin-top: 24px;
+}
+
+.dangerCard h4 {
+  color: var(--danger);
+}
+
+.dangerAction {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.tables {
+  margin: 10px 0;
+  font-size: 14px;
+}
+
+.tables summary {
+  cursor: pointer;
+  color: var(--muted-d);
+}
+
+.tables ul,
+.logins {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.tables li,
+.logins li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.blockLabel {
+  margin: 12px 0 4px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* A file path is long and has no spaces. It must break inside the dialog, or the copy button leaves the screen. */
+.path > span {
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+.path code {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

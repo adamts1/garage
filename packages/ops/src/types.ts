@@ -102,6 +102,49 @@ export interface GaragesReport {
   missingTables: string[];
 }
 
+/* ---------- delete a garage ---------- */
+
+export interface GarageLogin {
+  userId: string;
+  email: string | null;
+  role: string;
+  /** True when the person is also a member of a different garage. Such a login stays. */
+  hasOtherGarage: boolean;
+}
+
+export interface StorageFile {
+  bucket: string;
+  path: string;
+}
+
+/**
+ * What a garage holds. The console shows this before a delete, and the delete uses it.
+ */
+export interface GarageContents {
+  garageId: string;
+  garageName: string;
+  createdAt: string;
+  /** The number of rows for each table that has rows. */
+  rowCounts: Record<string, number>;
+  issuedDocuments: number;
+  /** The moment of the newest work card, or null when the garage has none. */
+  lastTicketAt: string | null;
+  logins: GarageLogin[];
+  files: StorageFile[];
+}
+
+export interface DeleteGarageResult {
+  /** The backup file that the delete wrote before it removed anything. */
+  backupFile: string;
+  /** The folder with the copies of the storage files, or null when the garage has no files. */
+  filesFolder: string | null;
+  deletedRows: number;
+  deletedFiles: number;
+  deletedLogins: number;
+  /** The logins that stay, because they belong to a different garage also. */
+  keptLogins: number;
+}
+
 /* ---------- migrations ---------- */
 
 export interface Migration {

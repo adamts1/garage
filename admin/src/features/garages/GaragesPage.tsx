@@ -215,7 +215,16 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
             </section>
 
             {open && env && (
-              <GarageDetails garage={open} env={env} onChanged={load.reload} onClose={() => setOpenId(null)} />
+              <GarageDetails
+                garage={open}
+                env={env}
+                onChanged={load.reload}
+                onDeleted={() => {
+                  setOpenId(null);
+                  load.reload();
+                }}
+                onClose={() => setOpenId(null)}
+              />
             )}
           </>
         )}

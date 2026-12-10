@@ -120,6 +120,41 @@ export async function dbQuery(target: string, sql: string): Promise<Record<strin
   return rowsOf(await runCli(['db', 'query', '--linked', '--workdir', work, '--output-format', 'json', sql], { cwd: work }));
 }
 
+/**
+ * Runs one SQL statement that changes data and returns no rows, for example a DO block.
+ * `target` is a project ref, or 'local'.
+ *
+ * dbQuery cannot do this work: it reads the rows of the reply, and a
+ * statement of this kind has no rows.
+ * A remote project uses the same throwaway linked workdir as dbQuery, for the same reason.
+ */
+export async function dbExecute(target: string, sql: string): Promise<void> {
+  let reply: CliReply;
+  if (target === 'local') {
+    reply = await runCli(['db', 'query', '--local', '--output-format', 'json', sql]);
+  } else {
+    const work = await linkedWorkdir(target);
+    reply = await runCli(['db', 'query', '--linked', '--workdir', work, '--output-format', 'json', sql], { cwd: work });
+  }
+
+  if (reply.ok) {
+    return;
+  }
+
+  /**
+   * The CLI tells the reason as JSON. parseCliJson throws this reason as an error.
+   */
+  let message = firstLine(reply.stderr) || 'the statement failed';
+  try {
+    parseCliJson(reply);
+  } catch (error) {
+    if (error instanceof Error) {
+      message = error.message;
+    }
+  }
+  throw new Error(message);
+}
+
 /* One linked workdir per project, made on first use and kept until the process
    exits.
 
