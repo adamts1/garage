@@ -2,6 +2,8 @@
    typed against it, so a section added here and forgotten there fails the
    typecheck instead of shipping half-translated. */
 
+import { DisplayOption } from '../accessibility';
+
 const he = {
   nav: {
     label: 'ניווט ראשי',
@@ -11,16 +13,24 @@ const he = {
     switchLang: 'العربية',
   },
   hero: {
-    badge: 'מערכת לניהול מוסך',
-    title: ['Garagiox', 'מוסך חכם', ''],
+    title: ['Garagiox', 'מוסך חכם'],
+  },
+  intro: {
+    title: 'מערכת לניהול מוסך',
     lead: 'Garagiox מחברת בין רחבת העבודה, המשרד והלקוחות, בממשק נוח ופשוט לשימוש. פחות התעסקות בניהול, יותר זמן לטפל ברכבים ובלקוחות.',
     demo: 'תאמו הדגמה',
-    screens: 'איך זה נראה ←',
+    screens: 'איך זה נראה',
     highlights: [
       { title: 'ניהול ישירות מרחבת העבודה', body: 'עדכון כרטיס העבודה מהנייד או מהטאבלט, בלי לרוץ למשרד.' },
       { title: 'סריקת חשבוניות במקום הקלדה' },
-      { title: 'שליחת פירוט עבודה לאישור או הודעה שהרכב מוכן לאיסוף, בלחיצה.' },
-      { title: 'הפקת חשבוניות וסליקת תשלומים מתוך המערכת.' },
+      { title: 'שליחת פירוט עבודה לאישור או הודעה שהרכב מוכן לאיסוף, בלחיצה' },
+      { title: 'הפקת חשבוניות וסליקת תשלומים מתוך המערכת' },
+      { title: 'מודול פחחות' },
+      { title: 'שליחת תמונות לשמאים, מסודרות לפי כרטיסי עבודה, בלחיצת כפתור' },
+      { title: 'גיבוי בענן ובמחשב הפיזי' },
+      { title: 'מעבר מהיר מהמערכת הקודמת, עם היסטוריית הנתונים והרכבים' },
+      { title: 'זימון תורים למוסך' },
+      { title: 'דוחות הכנסות, חובות לקוחות וספקים' },
     ] as { title: string; body?: string }[],
     boardAlt: 'לוח העבודות של Garagiox, מערכת לניהול מוסך: כרטיסי עבודה בעמודות כניסה, ממתין לאישור, מוכן ושולם',
     phoneAlt: 'כרטיס עבודה באפליקציית Garagiox בטלפון',
@@ -107,6 +117,23 @@ const he = {
     terms: 'תנאי שימוש',
     rights: 'כל הזכויות שמורות.',
     apps: 'זמינה גם באפליקציה',
+  },
+  accessibility: {
+    skipToContent: 'דלגו לתוכן הראשי',
+    open: 'תפריט נגישות',
+    title: 'נגישות',
+    close: 'סגירה',
+    textLarger: 'הגדלת טקסט',
+    textSmaller: 'הקטנת טקסט',
+    options: {
+      [DisplayOption.HighContrast]: 'ניגודיות גבוהה',
+      [DisplayOption.Grayscale]: 'גווני אפור',
+      [DisplayOption.HighlightLinks]: 'הדגשת קישורים',
+      [DisplayOption.ReadableFont]: 'גופן קריא',
+    },
+    reset: 'איפוס הגדרות',
+    statement: 'הצהרת נגישות',
+    statementUrl: '/accessibility.html',
   },
 };
 

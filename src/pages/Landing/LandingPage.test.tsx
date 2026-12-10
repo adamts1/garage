@@ -6,6 +6,7 @@ import LandingPage from './LandingPage';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 describe('LandingPage', () => {
@@ -31,4 +32,31 @@ describe('LandingPage', () => {
       'مرحبًا، أودّ تنسيق عرض تجريبي لـ Garagiox\nالاسم: سامي\nالكراج: -\nالهاتف: 0501234567',
     );
   });
+
+  it('applies an accessibility setting to the page and keeps it for the next visit', () => {
+    const { container } = render(<LandingPage lang="he" />);
+    const page = container.firstElementChild;
+    const toggle = screen.getByRole('button', { name: 'תפריט נגישות' });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    const contrast = screen.getByRole('button', { name: 'ניגודיות גבוהה' });
+    fireEvent.click(contrast);
+    fireEvent.click(screen.getByRole('button', { name: 'הגדלת טקסט' }));
+
+    expect(contrast.getAttribute('aria-pressed')).toBe('true');
+    expect(page?.getAttribute('data-display')).toBe('high-contrast');
+    expect(page?.getAttribute('data-text-size')).toBe('large');
+    expect(window.localStorage.getItem('garagiox-landing-accessibility')).toContain('high-contrast');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('links the App Store button to the store page', () => {
+    render(<LandingPage lang="he" />);
+    expect(screen.getByRole('link', { name: /App Store/ }).getAttribute('href')).toContain('apps.apple.com');
+  });
 });
+
