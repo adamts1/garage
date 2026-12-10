@@ -15,6 +15,8 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   confirmValues?: Record<string, string | number>;
   danger?: boolean;
+  /** The caller's own condition, for example a name that is not typed yet. */
+  disabled?: boolean;
   /** Opened over another dialog (the garage drawer): a lighter scrim. */
   stacked?: boolean;
   /** Throws to show its message in the dialog and keep it open. */
@@ -26,14 +28,14 @@ export interface ConfirmDialogProps {
  *  environment's name has to be typed — the server checks the same word
  *  again, so this is for the person, not the guard. */
 export function ConfirmDialog({
-  title, titleValues, env, children, confirmLabel, confirmValues, danger, stacked, onConfirm, onClose,
+  title, titleValues, env, children, confirmLabel, confirmValues, danger, disabled = false, stacked, onConfirm, onClose,
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const needsTyping = env === 'production';
-  const ready = !needsTyping || typed.trim() === 'production';
+  const ready = !disabled && (!needsTyping || typed.trim() === 'production');
 
   const confirm = async () => {
     setWorking(true);

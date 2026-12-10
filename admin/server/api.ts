@@ -11,6 +11,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import {
   ENVIRONMENTS,
+  GarageDeleteRefused,
+  deleteGarageByName,
   environment,
   environmentDrift,
   environmentInfo,
@@ -22,6 +24,7 @@ import {
   onboardGarage,
   planMigrationPush,
   pushMigrations,
+  readGarageContents,
   OnboardingInvalid,
   serviceClient,
   setInvoicingActive,
@@ -40,6 +43,9 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 export const WRITE_HEADER = 'x-garage-console';
 
 const MAX_BODY = 64 * 1024;
+
+/** The shape of a garage id. ops checks the id again before it goes into a statement. */
+const GARAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class HttpError extends Error {
   readonly status: number;
@@ -88,6 +94,18 @@ type Post = (body: unknown) => Promise<unknown>;
 const GET: Record<string, Get> = {
   '/api/environments': async () => ENVIRONMENTS.map(environmentInfo),
   '/api/garages': async (q) => listGarages(envParam(q)),
+  /**
+   * What one garage holds: rows, files and logins. The page shows this
+   * before a delete. Reads only.
+   */
+  '/api/garages/contents': async (q) => {
+    const garageId = q.get('garageId') ?? '';
+    if (!GARAGE_ID.test(garageId)) {
+      throw new HttpError(400, 'garageId is not an id');
+    }
+
+    return readGarageContents(await serviceClient(envParam(q)), garageId);
+  },
   '/api/migrations': async (q) => migrationStatus(envParam(q)),
   /* A dry run: reads only, but slow (it links and connects). */
   '/api/migrations/plan': async (q) => {
@@ -105,6 +123,36 @@ const GET: Record<string, Get> = {
 };
 
 const POST: Record<string, Post> = {
+  /**
+   * Deletes one garage and all that belongs to it. There is no undo.
+   * The body names the garage two times, by its id and by its exact name,
+   * and ops compares them again. Production needs its name typed also.
+   * A garage with issued documents needs withDocuments.
+   */
+  '/api/garages/delete': async (body) => {
+    const b = body as { env?: unknown; garageId?: unknown; name?: unknown; withDocuments?: unknown; confirmEnv?: unknown };
+    if (!isEnvId(b?.env)) {
+      throw new HttpError(400, 'unknown environment');
+    }
+    if (typeof b.garageId !== 'string' || !GARAGE_ID.test(b.garageId)) {
+      throw new HttpError(400, 'garageId is not an id');
+    }
+    if (typeof b.name !== 'string' || b.name.trim() === '') {
+      throw new HttpError(400, 'type the name of the garage to confirm');
+    }
+    if (b.env === 'production' && b.confirmEnv !== 'production') {
+      throw new HttpError(400, 'type "production" to confirm');
+    }
+
+    try {
+      return await deleteGarageByName(b.env, b.garageId, b.name, b.withDocuments === true);
+    } catch (error) {
+      if (error instanceof GarageDeleteRefused) {
+        throw new HttpError(409, error.message);
+      }
+      throw error;
+    }
+  },
   /* Invoicing on or off for one garage. Production needs its name typed —
      checked here, not only on the page: switching a live garage off means
      its next receipts are not issued. */

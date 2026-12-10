@@ -7,6 +7,8 @@
  * The console's PAGE may import exactly two files from here, both free of
  * Node: ./types.ts and ./onboarding/rules.ts. */
 export * from './cli.ts';
+export * from './deleteGarage/deleteGarage.ts';
+export * from './deleteGarage/deleteSql.ts';
 export * from './environments.ts';
 export * from './functions.ts';
 export * from './garages.ts';
