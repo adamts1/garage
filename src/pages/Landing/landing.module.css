@@ -53,8 +53,16 @@
 .btnLarge { min-height: 52px; padding: 14px 28px; border-radius: 12px; font-size: 18px; }
 
 .page a:focus-visible, .page button:focus-visible, .page input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/**
+ * On a dark background the accent outline is hard to see.
+ * Thus the focus outline there is white.
+ */
+.page .hero :focus-visible, .page .dark a:focus-visible, .page .footer a:focus-visible {
+  outline-color: #fff;
 }
 
 /* ---------- nav ---------- */
@@ -95,40 +103,82 @@
 
 /* ---------- hero ---------- */
 
-/* The garage photo behind the hero, washed out to a milky veil so the copy
-   reads over it. Densest on the right, under the text (RTL), thinning toward
-   the screenshot so the room still shows through. */
-.heroBg {
+/**
+ * The first screen shows only the name, large and in the centre.
+ * A dark veil of the brand colour covers the garage photo,
+ * so the white title reads well over it.
+ */
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: min(78vh, 720px);
+  padding: 96px 24px;
+  text-align: center;
+  color: #fff;
   background:
-    linear-gradient(to left, rgba(245, 247, 251, 0.95) 0%, rgba(245, 247, 251, 0.88) 45%, rgba(245, 247, 251, 0.72) 100%),
+    linear-gradient(rgba(20, 29, 49, 0.8), rgba(20, 29, 49, 0.88)),
     url('/marketing/images/hero-garage.webp') center / cover no-repeat,
-    var(--tint);
+    var(--ink-deep);
+}
+.page .hero h1 {
+  font-size: clamp(56px, 12vw, 140px);
+  line-height: 1.04;
+  letter-spacing: -2px;
 }
 
-.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 56px; }
-.heroCopy { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
-.heroCopy h1 { font-size: 56px; line-height: 1.12; }
+/**
+ * The line under the name is small, so the name stays the main element.
+ * It stays inside the h1, because search engines give weight to its words.
+ * It is a block of its own, so the large line height of the name
+ * does not add space above it.
+ */
+.heroTagline {
+  display: block;
+  margin-top: 2px;
+  color: #a9c1ea;
+  font-size: clamp(18px, 2.2vw, 26px);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+/* ---------- intro ---------- */
+
+/**
+ * The text and the buttons stand in the centre, above the screenshots.
+ */
+.intro { display: flex; flex-direction: column; align-items: center; gap: 56px; }
+.introCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  max-width: 760px;
+  text-align: center;
+}
+.introLead { max-width: 640px; color: var(--body); font-size: 20px; }
+.introCopy .ctaRow { justify-content: center; margin-top: 4px; }
 .accent { color: var(--accent); }
-.heroLead { max-width: 520px; color: var(--body); font-size: 20px; }
-
-.badge {
-  align-self: flex-start;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: #34507e;
-  font-weight: 700;
-  font-size: 14px;
-}
 
 .ctaRow { display: flex; flex-wrap: wrap; gap: 12px; }
 
-.highlights { display: flex; flex-direction: column; gap: 10px; color: var(--body); font-size: 15px; font-weight: 500; }
+.page .highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px 32px;
+  margin-top: 56px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+  color: var(--body);
+  font-size: 16px;
+  font-weight: 500;
+}
 .highlights li { display: flex; align-items: baseline; gap: 10px; }
-.highlights li::before { flex: none; }
-.highlights strong { color: var(--ink, inherit); }
+.highlights strong { color: var(--ink); }
 .highlights li::before {
   content: '';
+  flex: none;
   width: 14px;
   height: 8px;
   margin-top: -4px;
@@ -137,7 +187,7 @@
   transform: rotate(-45deg);
 }
 
-.heroVisual { position: relative; flex: 1 1 520px; min-width: 0; padding-bottom: 40px; }
+.introVisual { position: relative; width: min(900px, 100%); padding-bottom: 40px; }
 
 .browser { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgba(27, 39, 64, 0.16); }
 .browserBar { display: flex; gap: 6px; padding: 10px 14px; background: #eef2f7; border-bottom: 1px solid var(--line); }
@@ -145,11 +195,11 @@
 
 .phone { padding: 4px; border-radius: 24px; background: var(--ink); box-shadow: 0 16px 36px rgba(27, 39, 64, 0.2); }
 .phone img { border-radius: 20px; }
-.heroPhone { position: absolute; bottom: 0; left: -12px; width: 26%; min-width: 110px; }
+.introPhone { position: absolute; bottom: 0; left: -12px; width: 26%; min-width: 110px; }
 
 /* ---------- cards ---------- */
 
-.feature, .step { display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 16px; }
+.feature, .step { display: flex; flex-direction: column; gap: 12px; padding: 28px; }
 .feature { background: var(--tint); }
 .feature p, .step p, .reason p { color: var(--body); }
 
@@ -194,6 +244,25 @@
    in the shot's own proportions (940 × 1371), so it holds at any width. */
 .tabletShot { border-radius: 6% / 4.1%; box-shadow: 0 20px 44px rgba(27, 39, 64, 0.22); }
 
+/**
+ * The desktop screens stand in a row under the devices, three across on a wide screen.
+ */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 28px;
+  margin-top: 56px;
+}
+.gallery figure { display: flex; flex-direction: column; gap: 16px; }
+.gallery figcaption { display: flex; flex-direction: column; gap: 4px; }
+.gallery figcaption strong { font-size: 19px; }
+.gallery figcaption span { color: var(--body); font-size: 15px; }
+.desktopShot {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(27, 39, 64, 0.14);
+}
+
 /* ---------- demo ---------- */
 
 .demo { display: flex; flex-wrap: wrap; align-items: center; gap: 48px; }
@@ -228,11 +297,33 @@
 .footerLinks { display: flex; flex-wrap: wrap; gap: 20px; }
 .footerLinks a { color: #c9d3e4; }
 .footerLinks a:hover { color: #fff; }
-.stores { display: flex; flex-wrap: wrap; gap: 20px; }
-.store {
-  display: inline-flex; align-items: center; gap: 6px;
-  color: #fff; font-weight: 600; font-size: 15px;
+.stores { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/**
+ * The store buttons follow the form of the official badges:
+ * a mark, a small top line and the store name, in a framed box.
+ * The colours are the colours of the page.
+ * The Google Play mark cuts its lines in the footer colour.
+ */
+.storeBadge {
+  --store-cut: var(--ink-deep);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 22px 8px 18px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  color: #fff;
+  text-decoration: none;
+  transition: background 0.15s;
 }
+a.storeBadge:hover { background: rgba(255, 255, 255, 0.08); }
+.storeBadge svg { flex: none; }
+.storeText { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.storeTopLine { font-size: 12px; font-weight: 500; }
+.storeName { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
 .poweredBy {
   margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .1);
   justify-content: center !important; font-size: 13px;
@@ -249,24 +340,151 @@
 }
 
 @media (max-width: 640px) {
+  /**
+   * On a phone the footer items stand one under the other, in the centre.
+   */
+  .footer .container { flex-direction: column; justify-content: center; text-align: center; }
+  .footerLinks, .stores { justify-content: center; }
   .section { padding: 64px 0; }
   .phone { padding: 3px; border-radius: 16px; }
   .phone img { border-radius: 13px; }
-  /* Stacked, the text runs the full width, so the veil does too. */
-  .heroBg {
-    background:
-      linear-gradient(rgba(245, 247, 251, 0.9), rgba(245, 247, 251, 0.9)),
-      url('/marketing/images/hero-garage.webp') center / cover no-repeat,
-      var(--tint);
-  }
-  .heroCopy h1 { font-size: 40px; }
+  .hero { min-height: 56vh; }
   .page h2, .demoCopy h2 { font-size: 30px; }
   .brand span { font-size: 19px; }
   .login { padding-inline: 8px; }
 }
 
-/* Three actions do not fit beside the logo on a phone; the hero repeats the
+/* Three actions do not fit beside the logo on a phone; the intro repeats the
    demo button a scroll away, the language switch and login it does not. */
 @media (max-width: 480px) {
   .navActions .btnPrimary { display: none; }
+}
+
+/* ---------- accessibility ---------- */
+
+/**
+ * The skip link stays out of view until a keyboard user reaches it.
+ * It is the first stop of the Tab key.
+ */
+.skipLink {
+  position: absolute;
+  top: -100px;
+  right: 16px;
+  z-index: 40;
+  padding: 12px 18px;
+  border-radius: 0 0 10px 10px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.skipLink:focus { top: 0; }
+
+.page main:focus { outline: none; }
+
+.accessibilityToggle {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(27, 39, 64, 0.3);
+  cursor: pointer;
+}
+.accessibilityToggle:hover { background: var(--ink); }
+
+.accessibilityPanel {
+  position: fixed;
+  bottom: 86px;
+  left: 20px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(340px, calc(100vw - 40px));
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 20px 50px rgba(27, 39, 64, 0.25);
+  font-size: 16px;
+}
+.accessibilityPanel[hidden] { display: none; }
+.accessibilityPanel:focus { outline: none; }
+
+.accessibilityHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page .accessibilityHead h2 { font-size: 22px; letter-spacing: 0; }
+
+.accessibilityOptions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.accessibilityOptions button, .accessibilityFoot button, .accessibilityClose {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #b6c1d3;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.accessibilityClose { min-height: 40px; }
+.accessibilityOptions button:hover:not(:disabled), .accessibilityFoot button:hover { border-color: var(--accent); }
+.accessibilityOptions button[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.accessibilityOptions button:disabled { opacity: 0.45; cursor: default; }
+
+.accessibilityFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.accessibilityFoot a { color: var(--accent); font-weight: 600; }
+
+/**
+ * The settings change the page content, not the menu itself.
+ * Zoom and filter go on the three content blocks and not on the page box,
+ * because a filter on the page box moves the fixed menu button.
+ */
+.page[data-text-size='large'] > :is(header, main, footer) { zoom: 1.15; }
+.page[data-text-size='larger'] > :is(header, main, footer) { zoom: 1.3; }
+
+.page[data-display~='grayscale'] > :is(header, main, footer) { filter: grayscale(1); }
+
+.page[data-display~='high-contrast'] {
+  --ink: #000;
+  --ink-deep: #000;
+  --body: #000;
+  --muted: #000;
+  --accent: #0038b8;
+  --accent-soft: #fff;
+  --tint: #fff;
+  --line: #000;
+}
+.page[data-display~='high-contrast'] .hero { background: #000; }
+.page[data-display~='high-contrast'] .heroTagline { color: #ffe600; }
+.page[data-display~='high-contrast'] :is(.feature, .step, .browser) { border: 2px solid #000; }
+.page[data-display~='high-contrast'] :is(.dark, .footer) { color: #fff; }
+.page[data-display~='high-contrast'] :is(.demoCopy p, .footerLinks a, .poweredBy a) { color: #fff; }
+.page[data-display~='high-contrast'] .dark .btnOutline { border-color: #fff; }
+.page[data-display~='high-contrast'] .accessibilityToggle { background: #000; }
+
+.page[data-display~='highlight-links'] > :is(header, main, footer) a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  outline: 2px dashed currentColor;
+  outline-offset: 3px;
+}
+
+.page[data-display~='readable-font'] > :is(header, main, footer),
+.page[data-display~='readable-font'] > :is(header, main, footer) * {
+  font-family: Arial, Helvetica, sans-serif;
+  letter-spacing: 0.02em;
+  word-spacing: 0.1em;
 }

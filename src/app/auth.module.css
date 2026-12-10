@@ -40,7 +40,12 @@
 .signIn::after { width: 46vw; height: 72vh; bottom: -32vh; right: -14vw; }
 
 .loginCard {
-  position: relative;          /* lifts the card off the shapes */
+  /**
+   * The second shape comes after the card in the page, so without a z-index
+   * it paints over the card. On a phone it then hides the bottom of the form.
+   */
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 480px;
   display: flex;

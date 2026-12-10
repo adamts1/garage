@@ -21,15 +21,37 @@ export const FEATURE_ICONS = [
   icon(<><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></>),
 ];
 
-/* Store marks for the footer download links. */
+/**
+ * Store marks for the download buttons in the footer.
+ */
 export const APPLE_ICON = (
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
     <path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z" />
   </svg>
 );
 
-export const ANDROID_ICON = (
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M17.6 9.5l1.8-3.1a.4.4 0 0 0-.7-.4l-1.8 3.1a11 11 0 0 0-9.8 0L5.3 6a.4.4 0 0 0-.7.4l1.8 3.1A10.4 10.4 0 0 0 1 18h22a10.4 10.4 0 0 0-5.4-8.5zM7 15.3a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2zm10 0a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2z" />
+/**
+ * The play triangle with the two lines that divide it, in one colour.
+ */
+export const GOOGLE_PLAY_ICON = (
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+    <path d="M5 3.2v17.6L19.6 12z" fill="currentColor" />
+    <path d="M5.6 3.8l9.6 9.6" stroke="var(--store-cut, #141d31)" />
+    <path d="M5.6 20.2l9.6-9.6" stroke="var(--store-cut, #141d31)" />
+  </svg>
+);
+
+/**
+ * The person in a circle that marks the accessibility menu.
+ */
+export const ACCESSIBILITY_ICON = (
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="4.5" r="1.8" fill="currentColor" stroke="none" />
+    <path d="M5 8.5l7 1.6 7-1.6" />
+    <path d="M12 10.1v4.4" />
+    <path d="M12 14.5l-3.2 6" />
+    <path d="M12 14.5l3.2 6" />
   </svg>
 );

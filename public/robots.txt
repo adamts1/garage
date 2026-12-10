@@ -11,6 +11,7 @@ Allow: /apple-touch-icon.png
 Allow: /marketing/
 Allow: /assets/
 Allow: /privacy.html
+Allow: /accessibility.html
 Disallow: /
 
 Sitemap: https://garagiox.com/sitemap.xml
