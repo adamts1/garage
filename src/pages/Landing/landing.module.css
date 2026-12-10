@@ -249,7 +249,7 @@
  */
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
   gap: 28px;
   margin-top: 56px;
 }
@@ -262,6 +262,74 @@
   border-radius: 12px;
   box-shadow: 0 16px 36px rgba(27, 39, 64, 0.14);
 }
+
+/* ---------- zoom ---------- */
+
+/**
+ * Each screenshot is a button that opens it large.
+ * A small magnifier in the corner tells the visitor that the image opens.
+ */
+.zoomable {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: zoom-in;
+}
+.zoomBadge {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(20, 29, 49, 0.78);
+  color: #fff;
+  opacity: 0.85;
+  transition: opacity 0.15s, transform 0.15s;
+}
+.zoomable:hover .zoomBadge, .zoomable:focus-visible .zoomBadge { opacity: 1; transform: scale(1.08); }
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 24px 24px;
+  background: rgba(13, 19, 33, 0.92);
+  cursor: zoom-out;
+}
+.page .lightbox img {
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.lightboxClose {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lightboxClose:hover { background: rgba(255, 255, 255, 0.12); }
+.page .lightboxClose:focus-visible { outline-color: #fff; }
 
 /* ---------- demo ---------- */
 

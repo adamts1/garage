@@ -3,12 +3,13 @@
    no state, styles or routing with it. Title, description and structured data
    live in the two HTML files, where crawlers and link previews read them. */
 
-import type { FormEvent, ReactElement } from 'react';
+import { useCallback, useState, type FormEvent, type ReactElement } from 'react';
 import { useAccessibilitySettings, type AccessibilitySettings } from './accessibility';
 import AccessibilityMenu from './AccessibilityMenu';
 import { AGENCY_URL, CONTACT, whatsappUrl } from './contact';
 import { COPY, type LandingCopy } from './copy';
 import { FEATURE_ICONS } from './icons';
+import { ImageLightbox, ZoomableImage, type ZoomImage } from './ImageZoom';
 import { LANDING_PATHS, type Lang } from './languages';
 import styles from './landing.module.css';
 import StoreBadges from './StoreBadges';
@@ -25,6 +26,21 @@ interface TitledText {
 interface GalleryShot extends TitledText {
   image: string;
   alt: string;
+}
+
+/**
+ * The size of the screenshot files, so the page keeps their place before they load.
+ */
+const DESKTOP_SIZE = { width: 1200, height: 654 };
+const PHONE_SIZE = { width: 540, height: 1173 };
+const TABLET_SIZE = { width: 940, height: 1371 };
+
+function screenshot(name: string, alt: string, size: { width: number; height: number }): ZoomImage {
+  return {
+    src: `/marketing/images/${name}.webp`,
+    alt,
+    ...size,
+  };
 }
 
 function SectionHead({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }): ReactElement {
@@ -52,6 +68,15 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
   const copy: LandingCopy = COPY[lang];
   const other: Lang = lang === 'he' ? 'ar' : 'he';
   const [accessibility, setAccessibility] = useAccessibilitySettings();
+  const [zoomedImage, setZoomedImage] = useState<ZoomImage | null>(null);
+
+  /**
+   * The function keeps one identity across renders,
+   * so the open image does not set up its key handler again on each render.
+   */
+  const closeZoom = useCallback((): void => {
+    setZoomedImage(null);
+  }, []);
 
   /**
    * The page has no server for leads.
@@ -118,10 +143,20 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <div className={styles.introVisual}>
               <div className={styles.browser}>
                 <div className={styles.browserBar} aria-hidden="true"><span /><span /><span /></div>
-                <img src="/marketing/images/shot-board.webp" width="1200" height="654" alt={copy.intro.boardAlt} />
+                <ZoomableImage
+                  image={screenshot('shot-board', copy.intro.boardAlt, DESKTOP_SIZE)}
+                  openLabel={copy.zoom.open}
+                  onOpen={setZoomedImage}
+                  isLazy={false}
+                />
               </div>
               <div className={`${styles.phone} ${styles.introPhone}`}>
-                <img src="/marketing/images/phone-works.webp" width="540" height="1173" alt={copy.intro.phoneAlt} />
+                <ZoomableImage
+                  image={screenshot('phone-works', copy.intro.phoneAlt, PHONE_SIZE)}
+                  openLabel={copy.zoom.open}
+                  onOpen={setZoomedImage}
+                  isLazy={false}
+                />
               </div>
             </div>
           </div>
@@ -176,9 +211,11 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <SectionHead eyebrow={copy.screens.eyebrow} title={copy.screens.title} lead={copy.screens.lead} />
             <div className={styles.screens}>
               <figure>
-                <img
-                  src="/marketing/images/tablet.webp" width="940" height="1371" loading="lazy"
-                  alt={copy.screens.tablet.alt} className={styles.tabletShot}
+                <ZoomableImage
+                  image={screenshot('tablet', copy.screens.tablet.alt, TABLET_SIZE)}
+                  openLabel={copy.zoom.open}
+                  onOpen={setZoomedImage}
+                  imageClassName={styles.tabletShot}
                 />
                 <figcaption>
                   <strong>{copy.screens.tablet.title}</strong>
@@ -188,7 +225,11 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             {([['phone-photos', copy.screens.photos], ['phone-diary', copy.screens.diary]] as const).map(([shot, screen]) => (
                 <figure key={shot}>
                   <div className={styles.phone}>
-                    <img src={`/marketing/images/${shot}.webp`} width="540" height="1173" loading="lazy" alt={screen.alt} />
+                    <ZoomableImage
+                      image={screenshot(shot, screen.alt, PHONE_SIZE)}
+                      openLabel={copy.zoom.open}
+                      onOpen={setZoomedImage}
+                    />
                   </div>
                   <figcaption>
                     <strong>{screen.title}</strong>
@@ -204,9 +245,11 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <div className={styles.gallery}>
               {copy.screens.gallery.map((shot: GalleryShot) => (
                 <figure key={shot.image}>
-                  <img
-                    src={`/marketing/images/${shot.image}.webp`} width="1200" height="654" loading="lazy"
-                    alt={shot.alt} className={styles.desktopShot}
+                  <ZoomableImage
+                    image={screenshot(shot.image, shot.alt, DESKTOP_SIZE)}
+                    openLabel={copy.zoom.open}
+                    onOpen={setZoomedImage}
+                    imageClassName={styles.desktopShot}
                   />
                   <figcaption>
                     <strong>{shot.title}</strong>
@@ -286,6 +329,10 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
           <a href={AGENCY_URL} target="_blank" rel="noopener">Powered by Tsityat AI AGENCY</a>
         </div>
       </footer>
+
+      {zoomedImage && (
+        <ImageLightbox image={zoomedImage} closeLabel={copy.zoom.close} onClose={closeZoom} />
+      )}
 
       <AccessibilityMenu copy={copy.accessibility} settings={accessibility} onChange={setAccessibility} />
     </div>
