@@ -22,6 +22,11 @@ interface TitledText {
   body: string;
 }
 
+interface GalleryShot extends TitledText {
+  image: string;
+  alt: string;
+}
+
 function SectionHead({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }): ReactElement {
   return (
     <header className={styles.sectionHead}>
@@ -113,10 +118,10 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <div className={styles.introVisual}>
               <div className={styles.browser}>
                 <div className={styles.browserBar} aria-hidden="true"><span /><span /><span /></div>
-                <img src="/marketing/images/board.webp" width="1400" height="765" alt={copy.intro.boardAlt} />
+                <img src="/marketing/images/shot-board.webp" width="1200" height="654" alt={copy.intro.boardAlt} />
               </div>
               <div className={`${styles.phone} ${styles.introPhone}`}>
-                <img src="/marketing/images/jobcard.webp" width="640" height="1390" alt={copy.intro.phoneAlt} />
+                <img src="/marketing/images/phone-works.webp" width="540" height="1173" alt={copy.intro.phoneAlt} />
               </div>
             </div>
           </div>
@@ -180,14 +185,32 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
                   <span>{copy.screens.tablet.body}</span>
                 </figcaption>
               </figure>
-            {([['jobcard', copy.screens.approval], ['parts', copy.screens.parts]] as const).map(([shot, screen]) => (
+            {([['phone-photos', copy.screens.photos], ['phone-diary', copy.screens.diary]] as const).map(([shot, screen]) => (
                 <figure key={shot}>
                   <div className={styles.phone}>
-                    <img src={`/marketing/images/${shot}.webp`} width="640" height="1390" loading="lazy" alt={screen.alt} />
+                    <img src={`/marketing/images/${shot}.webp`} width="540" height="1173" loading="lazy" alt={screen.alt} />
                   </div>
                   <figcaption>
                     <strong>{screen.title}</strong>
                     <span>{screen.body}</span>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+
+            {/**
+              * The desktop screens. The images load only when the visitor scrolls near them.
+              */}
+            <div className={styles.gallery}>
+              {copy.screens.gallery.map((shot: GalleryShot) => (
+                <figure key={shot.image}>
+                  <img
+                    src={`/marketing/images/${shot.image}.webp`} width="1200" height="654" loading="lazy"
+                    alt={shot.alt} className={styles.desktopShot}
+                  />
+                  <figcaption>
+                    <strong>{shot.title}</strong>
+                    <span>{shot.body}</span>
                   </figcaption>
                 </figure>
               ))}

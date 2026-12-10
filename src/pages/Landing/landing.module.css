@@ -244,6 +244,25 @@
    in the shot's own proportions (940 × 1371), so it holds at any width. */
 .tabletShot { border-radius: 6% / 4.1%; box-shadow: 0 20px 44px rgba(27, 39, 64, 0.22); }
 
+/**
+ * The desktop screens stand in a row under the devices, three across on a wide screen.
+ */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 28px;
+  margin-top: 56px;
+}
+.gallery figure { display: flex; flex-direction: column; gap: 16px; }
+.gallery figcaption { display: flex; flex-direction: column; gap: 4px; }
+.gallery figcaption strong { font-size: 19px; }
+.gallery figcaption span { color: var(--body); font-size: 15px; }
+.desktopShot {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(27, 39, 64, 0.14);
+}
+
 /* ---------- demo ---------- */
 
 .demo { display: flex; flex-wrap: wrap; align-items: center; gap: 48px; }
