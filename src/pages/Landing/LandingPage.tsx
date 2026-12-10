@@ -102,7 +102,6 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
         <section id="intro" className={`${styles.section} ${styles.tinted}`}>
           <div className={`${styles.container} ${styles.intro}`}>
             <div className={styles.introCopy}>
-              <span className={styles.eyebrow}>{copy.intro.eyebrow}</span>
               <h2>{copy.intro.title}</h2>
               <p className={styles.introLead}>{copy.intro.lead}</p>
               <div className={styles.ctaRow}>

@@ -11,8 +11,8 @@ afterEach(() => {
 
 describe('LandingPage', () => {
   it.each([
-    ['he', 'Garagioxמוסך חכם', 'العربية', '/marketing/ar/'],
-    ['ar', 'Garagioxكراج ذكي', 'עברית', '/marketing/'],
+    ['he', 'Garagioxחוד החנית של מערכות הניהול למוסכים ולפחחות', 'العربية', '/marketing/ar/'],
+    ['ar', 'Garagioxرأس الحربة في أنظمة إدارة الكراجات والسمكرة', 'עברית', '/marketing/'],
   ] as const)('renders in %s and links to the other language', (lang, heading, switchLabel, switchHref) => {
     render(<LandingPage lang={lang} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
