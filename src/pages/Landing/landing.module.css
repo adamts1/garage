@@ -130,9 +130,20 @@
 
 /* ---------- intro ---------- */
 
-.intro { display: flex; flex-wrap: wrap; align-items: center; gap: 56px; }
-.introCopy { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
-.introLead { max-width: 520px; color: var(--body); font-size: 20px; }
+/**
+ * The text and the buttons stand in the centre, above the screenshots.
+ */
+.intro { display: flex; flex-direction: column; align-items: center; gap: 56px; }
+.introCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  max-width: 760px;
+  text-align: center;
+}
+.introLead { max-width: 640px; color: var(--body); font-size: 20px; }
+.introCopy .ctaRow { justify-content: center; margin-top: 4px; }
 .accent { color: var(--accent); }
 
 .ctaRow { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -161,7 +172,7 @@
   transform: rotate(-45deg);
 }
 
-.introVisual { position: relative; flex: 1 1 520px; min-width: 0; padding-bottom: 40px; }
+.introVisual { position: relative; width: min(900px, 100%); padding-bottom: 40px; }
 
 .browser { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgba(27, 39, 64, 0.16); }
 .browserBar { display: flex; gap: 6px; padding: 10px 14px; background: #eef2f7; border-bottom: 1px solid var(--line); }
