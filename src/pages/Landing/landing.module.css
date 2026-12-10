@@ -321,6 +321,11 @@ a.storeBadge:hover { background: rgba(255, 255, 255, 0.08); }
 }
 
 @media (max-width: 640px) {
+  /**
+   * On a phone the footer items stand one under the other, in the centre.
+   */
+  .footer .container { flex-direction: column; justify-content: center; text-align: center; }
+  .footerLinks, .stores { justify-content: center; }
   .section { padding: 64px 0; }
   .phone { padding: 3px; border-radius: 16px; }
   .phone img { border-radius: 13px; }

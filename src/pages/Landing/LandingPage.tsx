@@ -253,8 +253,11 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <a href="/terms.html">{copy.footer.terms}</a>
             <a href={copy.accessibility.statementUrl}>{copy.accessibility.statement}</a>
           </div>
-          <StoreBadges label={copy.footer.apps} />
           <span>© {new Date().getFullYear()} Garagiox. {copy.footer.rights}</span>
+          {/**
+            * The store buttons come last, so they stand at the far left of the row.
+            */}
+          <StoreBadges label={copy.footer.apps} />
         </div>
         <div className={`${styles.container} ${styles.poweredBy}`} dir="ltr">
           <a href={AGENCY_URL} target="_blank" rel="noopener">Powered by Tsityat AI AGENCY</a>
