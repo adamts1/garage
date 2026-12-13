@@ -65,7 +65,12 @@ export default function Login() {
           }}
         >
           <Image
-            source={require('../../assets/icon.png')}
+            /**
+             * The screen shows the logo at 88 points.
+             * The full app icon is 1024 pixels and adds 1.2 MB to the Android download.
+             * Thus we use a small copy of the icon here.
+             */
+            source={require('../../assets/login-logo.png')}
             style={{ width: 88, height: 88, borderRadius: 20, marginBottom: 12 }}
           />
           <Text style={{ color: C.onInk, fontSize: 30, fontWeight: '800' }}>{t('auth.appName')}</Text>
