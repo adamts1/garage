@@ -72,6 +72,20 @@ module.exports = {
         },
       ],
       'expo-status-bar',
+      /**
+       * Google Play requires code optimization when the DEX code is larger than 10 MB.
+       * R8 removes unused library code and makes the names short.
+       * R8 runs only in release builds.
+       */
+      [
+        'expo-build-properties',
+        {
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true,
+          },
+        },
+      ],
     ],
 
     extra: {
