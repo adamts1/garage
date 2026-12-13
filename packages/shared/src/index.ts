@@ -23,6 +23,7 @@
 export * from './types';
 export * from './identity';
 export * from './ticketKind';
+export * from './ticketRequired';
 export * from './vehicleCatalog';
 export * from './plateRegistry';
 export * from './catalog';

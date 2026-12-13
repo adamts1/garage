@@ -17,13 +17,15 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  isArchived, isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber, workOrderHtml, worksSummary,
+  hasPhotosFirst, isArchived, isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber,
+  workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
 import { Button, TextPrompt } from '../ui';
+import { firstTab, orderedTabs, type Tab, type TabItem } from './ticketTabs';
 import { ChecklistTab } from './tabs/ChecklistTab';
 import { DetailsTab } from './tabs/DetailsTab';
 import { NotesTab } from './tabs/NotesTab';
@@ -40,8 +42,6 @@ import { WorksSection } from './WorksSection';
    exception types do not survive the bridge as codes. */
 const isPrintCancelled = (e: unknown): boolean =>
   /did not complete|cancel/i.test(e instanceof Error ? e.message : String(e));
-
-type Tab = 'details' | 'works' | 'photos' | 'history' | 'notes';
 
 /**
  * The database answers in English when it refuses a cancellation.
@@ -81,7 +81,13 @@ export default function TicketEditor({
 
   const [draft, setDraft] = useState<Ticket | null>(null);
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<Tab>('works');
+  /**
+   * The tab that the person selected. Null until the person selects one.
+   * The first tab depends on the kind of the ticket, and the ticket can load after the first render.
+   */
+  const [selectedTab, setTab] = useState<Tab | null>(null);
+  const isPhotosFirst: boolean = hasPhotosFirst(ticket?.kind);
+  const tab: Tab = selectedTab ?? firstTab(isPhotosFirst);
   /* Up here with the rest of the state, not down beside the function that uses
      it. Everything below the early returns for "still loading" and "no such
      ticket" runs on some renders and not others, so a hook declared there is
@@ -339,13 +345,16 @@ export default function TicketEditor({
     }
   };
 
-  const TABS: { id: Tab; label: string; count?: number }[] = [
-    { id: 'details', label: t('ticket.tabs.details') },
-    { id: 'works', label: t('ticket.tabs.works') },
-    { id: 'photos', label: t('ticket.tabs.photos'), count: photos.photos.length },
-    { id: 'history', label: t('ticket.tabs.history') },
-    { id: 'notes', label: t('ticket.tabs.notes'), count: notesCount },
-  ];
+  const TABS: TabItem[] = orderedTabs(
+    [
+      { id: 'details', label: t('ticket.tabs.details') },
+      { id: 'works', label: t('ticket.tabs.works') },
+      { id: 'photos', label: t('ticket.tabs.photos'), count: photos.photos.length },
+      { id: 'history', label: t('ticket.tabs.history') },
+      { id: 'notes', label: t('ticket.tabs.notes'), count: notesCount },
+    ],
+    isPhotosFirst,
+  );
 
   return (
     <KeyboardAvoidingView style={s.screen} behavior={KEYBOARD_BEHAVIOR}>
@@ -513,7 +522,7 @@ function TabBar({
   active,
   onSelect,
 }: {
-  tabs: { id: Tab; label: string; count?: number }[];
+  tabs: TabItem[];
   active: Tab;
   onSelect: (id: Tab) => void;
 }) {

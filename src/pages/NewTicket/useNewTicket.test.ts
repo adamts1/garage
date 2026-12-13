@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // The module reaches lib/supabase, which builds a client against window on import.
 import {
-  setCurrentGarage, TicketKind, type Customer, type GarageModules, type Ticket, type Vehicle,
+  RequiredField, requiredFields, setCurrentGarage, TicketKind,
+  type Customer, type GarageModules, type Ticket, type Vehicle,
 } from '@garage/shared';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyForm, missingRequired, useNewTicket, type TicketForm } from './useNewTicket';
+import { emptyForm, useNewTicket, type TicketForm } from './useNewTicket';
 
 /* Unconfigured, so the hook skips its load-and-subscribe effect. These tests
    are about the form's own rules, not about what the tables contain. */
@@ -27,65 +28,6 @@ const complete = {
   keyReceived: true,
 };
 
-describe('missingRequired', () => {
-  it('accepts a fully filled intake', () => {
-    expect(missingRequired(form(complete))).toEqual([]);
-  });
-
-  it('lists every empty required field on a blank form, in form order', () => {
-    expect(missingRequired(emptyForm)).toEqual([
-      'customerName', 'customerPhone', 'licensePlate', 'manufacturer', 'km', 'keyReceived',
-    ]);
-  });
-
-  it('rejects a name with no phone — the case that duplicated customers', () => {
-    expect(missingRequired(form({ ...complete, customerPhone: '' }))).toEqual(['customerPhone']);
-  });
-
-  it('rejects a plateless ticket', () => {
-    expect(missingRequired(form({ ...complete, licensePlate: '  ' }))).toEqual(['licensePlate']);
-  });
-
-  it('rejects a phone too short to call back', () => {
-    expect(missingRequired(form({ ...complete, customerPhone: '050' }))).toEqual(['customerPhone']);
-  });
-
-  it('counts digits, not punctuation, so a formatted number passes', () => {
-    for (const phone of ['050-123-4567', '050 1234567', '0501234567', '02-1234567']) {
-      expect(missingRequired(form({ ...complete, customerPhone: phone }))).toEqual([]);
-    }
-  });
-
-  /* A service history of plates with no model and no reading cannot say when a
-     car was last serviced or at what mileage. */
-  it('rejects a car with no maker', () => {
-    expect(missingRequired(form({ ...complete, manufacturer: ' ' }))).toEqual(['manufacturer']);
-  });
-
-  it('rejects a car with no reading', () => {
-    expect(missingRequired(form({ ...complete, km: '' }))).toEqual(['km']);
-  });
-
-  it('accepts a genuine zero reading — a new car is not a missing one', () => {
-    expect(missingRequired(form({ ...complete, km: '0' }))).toEqual([]);
-  });
-
-  /* Ticked, not merely answered: the key is the one physical thing the garage
-     takes custody of. */
-  it('rejects a ticket whose key was not received', () => {
-    expect(missingRequired(form({ ...complete, keyReceived: false }))).toEqual(['keyReceived']);
-  });
-
-  it('does not require works — a ticket may be opened before the job is known', () => {
-    expect(missingRequired(form(complete))).toEqual([]);
-  });
-});
-
-/* Which record the advisor meant is something only the search box knows: a
-   customer saved with no phone cannot be recovered by ת״ז-then-phone matching,
-   so picking them and typing a number used to open a second copy. The id now
-   rides along — and has to stop riding the moment the form stops describing
-   that person. */
 describe('a plate already on file', () => {
   const kia = {
     id: 'v1', customer_id: 'c1', plate: '12345678', manufacturer: 'קיה', model: 'נירו',
@@ -299,35 +241,35 @@ describe('the field-level indication', () => {
 
   it('says nothing about an untouched blank form', () => {
     const { result } = setup();
-    expect(result.current.invalid('customerName')).toBe(false);
-    expect(result.current.invalid('keyReceived')).toBe(false);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(false);
+    expect(result.current.invalid(RequiredField.KeyReceived)).toBe(false);
   });
 
   it('marks a field once it has been left empty', () => {
     const { result } = setup();
-    act(() => result.current.touch('customerName'));
+    act(() => result.current.touch(RequiredField.CustomerName));
 
-    expect(result.current.invalid('customerName')).toBe(true);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(true);
     // and only that one — the rest have still not been visited
-    expect(result.current.invalid('licensePlate')).toBe(false);
+    expect(result.current.invalid(RequiredField.LicensePlate)).toBe(false);
   });
 
   it('marks everything still missing once saving was attempted', () => {
     const { result } = setup();
     act(() => { result.current.submit(); });
 
-    for (const f of ['customerName', 'customerPhone', 'licensePlate', 'manufacturer', 'km', 'keyReceived'] as const) {
-      expect(result.current.invalid(f)).toBe(true);
+    for (const field of requiredFields(TicketKind.Mechanics)) {
+      expect(result.current.invalid(field)).toBe(true);
     }
   });
 
   it('stops marking a field as soon as it is filled in', () => {
     const { result } = setup();
     act(() => { result.current.submit(); });
-    expect(result.current.invalid('customerName')).toBe(true);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(true);
 
     act(() => result.current.set('customerName', 'ישראל ישראלי'));
-    expect(result.current.invalid('customerName')).toBe(false);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(false);
   });
 
   it('refuses to submit while anything is missing, and says so by returning false', () => {
@@ -566,6 +508,101 @@ describe('the kind of a new ticket', () => {
     act(() => { result.current.setKind(TicketKind.BodyShop); });
 
     expect(result.current.form.licensePlate).toBe('12-345-67');
+  });
+
+  /** The customer, the phone, the plate and the manufacturer. No reading and no key. */
+  const bodyShopFields = {
+    customerName: complete.customerName,
+    customerPhone: complete.customerPhone,
+    licensePlate: complete.licensePlate,
+    manufacturer: complete.manufacturer,
+  };
+
+  const fillBodyShopFields = (set: (key: keyof TicketForm, value: never) => void): void => {
+    for (const [key, value] of Object.entries(bodyShopFields)) {
+      set(key as keyof TicketForm, value as never);
+    }
+  };
+
+  it('saves a body-shop ticket with no reading and no key', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillBodyShopFields(result.current.set);
+    });
+    expect(result.current.missing).toEqual([]);
+    expect(result.current.isRequired(RequiredField.Km)).toBe(false);
+    expect(result.current.isRequired(RequiredField.KeyReceived)).toBe(false);
+
+    let isSaved: boolean | undefined;
+    act(() => { isSaved = result.current.submit(); });
+
+    expect(isSaved).toBe(true);
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0]).toMatchObject({ kind: TicketKind.BodyShop, epic: 'body', flags: ['new'] });
+  });
+
+  it('still needs the customer on a body-shop ticket', () => {
+    signInBusiness({ hasMechanics: false, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.set('licensePlate', complete.licensePlate);
+      result.current.set('manufacturer', complete.manufacturer);
+    });
+
+    expect(result.current.missing).toEqual([RequiredField.CustomerName, RequiredField.CustomerPhone]);
+  });
+
+  it('needs the reading and the key on a mechanics ticket in the same business', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      fillBodyShopFields(result.current.set);
+    });
+
+    expect(result.current.missing).toEqual([RequiredField.Km, RequiredField.KeyReceived]);
+    expect(result.current.isRequired(RequiredField.Km)).toBe(true);
+
+    let isSaved: boolean | undefined;
+    act(() => { isSaved = result.current.submit(); });
+    expect(isSaved).toBe(false);
+    expect(setTickets).not.toHaveBeenCalled();
+  });
+
+  it('changes the required fields when the person changes the kind', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillBodyShopFields(result.current.set);
+    });
+    expect(result.current.missing).toEqual([]);
+
+    act(() => { result.current.setKind(TicketKind.Mechanics); });
+    expect(result.current.missing).toEqual([RequiredField.Km, RequiredField.KeyReceived]);
+  });
+
+  it('gives a mechanics ticket the service work category', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      fillRequired(result.current.set);
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].epic).toBe('service');
   });
 
   it('saves a mechanics ticket when no business is signed in', () => {

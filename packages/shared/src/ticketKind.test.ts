@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  defaultWorkCategory,
   hasKindChoice,
+  hasPhotosFirst,
   matchesKind,
   MECHANICS_ONLY,
   onlyOpenableKind,
@@ -81,5 +83,26 @@ describe('the kind on the lists', () => {
 
   it('shows after a module is turned off, while its old tickets are in the list', () => {
     expect(showsTicketKind(MECHANICS_ONLY, [mechanicsTicket, bodyTicket])).toBe(true);
+  });
+});
+
+describe('the work category of a new ticket', () => {
+  it('starts a body-shop ticket in the body category', () => {
+    expect(defaultWorkCategory(TicketKind.BodyShop)).toBe('body');
+  });
+
+  it('starts a mechanics ticket in the service category, as before the kinds existed', () => {
+    expect(defaultWorkCategory(TicketKind.Mechanics)).toBe('service');
+  });
+});
+
+describe('the photos of a ticket', () => {
+  it('come first on a body-shop ticket', () => {
+    expect(hasPhotosFirst(TicketKind.BodyShop)).toBe(true);
+  });
+
+  it('stay in their place on a mechanics ticket and on a ticket with no kind', () => {
+    expect(hasPhotosFirst(TicketKind.Mechanics)).toBe(false);
+    expect(hasPhotosFirst(undefined)).toBe(false);
   });
 });

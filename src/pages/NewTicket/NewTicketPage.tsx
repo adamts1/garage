@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, garageModules, hasKindChoice, isBusinessCustomer, openableKinds, shekel,
+  assignableWorkers, garageModules, hasKindChoice, isBusinessCustomer, openableKinds, RequiredField, shekel,
   type GarageModules, type Ticket, type Worker,
 } from '@garage/shared';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -12,18 +12,18 @@ import { WorksStep } from '../../features/works';
 import { IconCar, IconCustomers, IconDoc } from '../../icons';
 import { useVehicleSuggestions } from '../../lib/useVehicleSuggestions';
 import styles from './NewTicketPage.module.css';
-import { useNewTicket, YEARS, type RequiredField, type TicketForm } from './useNewTicket';
+import { useNewTicket, YEARS, type TicketForm } from './useNewTicket';
 
 
 /** i18n keys for the fields a ticket cannot be saved without, so the footer can
  *  name them in the same words the labels use. */
 const REQUIRED_LABELS: Record<RequiredField, string> = {
-  customerName: 'customers.fields.name',
-  customerPhone: 'customers.fields.phone',
-  licensePlate: 'newTicket.fields.plate',
-  manufacturer: 'newTicket.fields.manufacturer',
-  km: 'newTicket.fields.km',
-  keyReceived: 'newTicket.fields.keyReceived',
+  [RequiredField.CustomerName]: 'customers.fields.name',
+  [RequiredField.CustomerPhone]: 'customers.fields.phone',
+  [RequiredField.LicensePlate]: 'newTicket.fields.plate',
+  [RequiredField.Manufacturer]: 'newTicket.fields.manufacturer',
+  [RequiredField.Km]: 'newTicket.fields.km',
+  [RequiredField.KeyReceived]: 'newTicket.fields.keyReceived',
 };
 
 export interface NewTicketPageProps {
@@ -62,11 +62,21 @@ export default function NewTicketPage({
 
   /* The required half of a field: the marker, the message, and the blur that
      earns the right to show it. Spread after `field`, so it wins on `onBlur`. */
-  const required = (key: RequiredField) => ({
-    required: true,
-    onBlur: () => form.touch(key),
-    error: form.invalid(key) ? t(`newTicket.invalid.${key}`) : undefined,
-  });
+  const required = (key: RequiredField) => {
+    /**
+     * The kind of the ticket decides which fields are required.
+     * A field that this kind does not need gets no marker and no message.
+     */
+    if (!form.isRequired(key)) {
+      return {};
+    }
+
+    return {
+      required: true,
+      onBlur: () => form.touch(key),
+      error: form.invalid(key) ? t(`newTicket.invalid.${key}`) : undefined,
+    };
+  };
 
   const vehicles = useVehicleSuggestions();
   const models = vehicles.modelsFor(form.form.manufacturer);
@@ -207,8 +217,8 @@ export default function NewTicketPage({
             <IconCustomers /> {t('newTicket.customerDetails')}
           </h3>
           <div className={styles.row3}>
-            <TextField dense label="customers.fields.name" {...field('customerName')} {...required('customerName')} />
-            <TextField dense label="customers.fields.phone" type="tel" {...field('customerPhone')} {...required('customerPhone')} />
+            <TextField dense label="customers.fields.name" {...field('customerName')} {...required(RequiredField.CustomerName)} />
+            <TextField dense label="customers.fields.phone" type="tel" {...field('customerPhone')} {...required(RequiredField.CustomerPhone)} />
             <TextField
               dense
               label="customers.fields.id_number"
@@ -277,7 +287,7 @@ export default function NewTicketPage({
               dense
               label="newTicket.fields.plate"
               {...field('licensePlate')}
-              {...required('licensePlate')}
+              {...required(RequiredField.LicensePlate)}
               hint={form.isFromRegistry ? 'newTicket.foundInRegistry' : undefined}
               onBlur={() => { form.touch('licensePlate'); form.fillKnownPlate(); }}
             />
@@ -292,7 +302,7 @@ export default function NewTicketPage({
               autoComplete="off"
               hint="newTicket.pickOrType"
               {...field('manufacturer')}
-              {...required('manufacturer')}
+              {...required(RequiredField.Manufacturer)}
             />
             <datalist id="vehicle-makes">
               {vehicles.makes.map((m) => <option key={m} value={m} />)}
@@ -365,7 +375,7 @@ export default function NewTicketPage({
               /* Digits only, stripped as typed — the field feeds a numeric
                  column and a stray "ק״מ" would be silently dropped later. */
               onChange={(e) => form.set('km', e.target.value.replace(/\D/g, ''))}
-              {...required('km')}
+              {...required(RequiredField.Km)}
             />
             <TextField dense label="newTicket.fields.vehicleCode" {...field('vehicleCode')} />
           </div>
@@ -378,8 +388,8 @@ export default function NewTicketPage({
           <CheckboxField
             label="newTicket.fields.keyReceived"
             checked={form.form.keyReceived}
-            onChange={(e) => { form.set('keyReceived', e.target.checked); form.touch('keyReceived'); }}
-            error={form.invalid('keyReceived') ? t('newTicket.invalid.keyReceived') : undefined}
+            onChange={(e) => { form.set('keyReceived', e.target.checked); form.touch(RequiredField.KeyReceived); }}
+            error={form.invalid(RequiredField.KeyReceived) ? t('newTicket.invalid.keyReceived') : undefined}
           />
         </div>
 
