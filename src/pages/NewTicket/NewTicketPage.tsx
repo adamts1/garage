@@ -278,6 +278,7 @@ export default function NewTicketPage({
               label="newTicket.fields.plate"
               {...field('licensePlate')}
               {...required('licensePlate')}
+              hint={form.isFromRegistry ? 'newTicket.foundInRegistry' : undefined}
               onBlur={() => { form.touch('licensePlate'); form.fillKnownPlate(); }}
             />
             {/* A list, not a menu: `list` offers the known makes while the input

@@ -579,3 +579,132 @@ describe('the kind of a new ticket', () => {
     expect(update([])[0].kind).toBe(TicketKind.Mechanics);
   });
 });
+
+/**
+ * The public vehicle registry fills the car details that the garage does not have.
+ * These tests give the hook a garage with at most one car on file, and a registry
+ * that knows the plates in the list.
+ */
+describe('a plate that the vehicle registry knows', () => {
+  type Hook = { current: ReturnType<typeof useNewTicket> };
+
+  const MAZDA_PLATE = '69-298-64';
+  const SKODA_PLATE = '12-345-67';
+
+  const REGISTRY_CARS: Record<string, Record<string, unknown>> = {
+    '6929864': { tozeret_nm: 'מזדה יפן', kinuy_mishari: 'MAZDA 3', shnat_yitzur: 2008, degem_cd: 292 },
+    '1234567': { tozeret_nm: "סקודה צ'כיה", kinuy_mishari: 'OCTAVIA', shnat_yitzur: 2021, degem_cd: 1174 },
+  };
+
+  const owner = {
+    id: 'c1', name: 'דנה', phone: '0501111111', id_number: null, email: null, address: null, city: 'חיפה', kind: 'פרטי',
+  } as unknown as Customer;
+
+  /** The registry as the hook reaches it: one answer for each known plate. */
+  const registry = (isWorking: boolean) => vi.fn(async (url: string): Promise<Response> => {
+    if (!isWorking) {
+      throw new Error('offline');
+    }
+    const plateDigits: string = /"mispar_rechev":"(\d+)"/.exec(decodeURIComponent(url))?.[1] ?? '';
+    const car = REGISTRY_CARS[plateDigits];
+    return new Response(JSON.stringify({ success: true, result: { records: car ? [car] : [] } }));
+  });
+
+  /** The hook in a garage that has `knownCar` on file, or no car at all. */
+  const withRegistry = async (knownCar: Partial<Vehicle> | null = null, isWorking: boolean = true) => {
+    vi.resetModules();
+    const fetcher = registry(isWorking);
+    vi.stubGlobal('fetch', fetcher);
+    vi.doMock('../../lib/supabase', () => ({ isConfigured: true }));
+    vi.doMock('@garage/shared', async (importActual) => ({
+      ...(await importActual<typeof import('@garage/shared')>()),
+      ownersOfPlate: vi.fn(async () => (knownCar ? [{ vehicle: knownCar, customer: owner }] : [])),
+    }));
+    const { useNewTicket: fresh } = await import('./useNewTicket');
+    const hook = renderHook(() => fresh({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+    await act(async () => { await Promise.resolve(); });
+    return { result: hook.result as Hook, fetcher };
+  };
+
+  const typePlate = async (result: Hook, plate: string): Promise<void> => {
+    act(() => { result.current.set('licensePlate', plate); });
+    await act(async () => { result.current.fillKnownPlate(); await Promise.resolve(); });
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock('../../lib/supabase');
+    vi.doUnmock('@garage/shared');
+  });
+
+  it('fills the car details and shows the note', async () => {
+    const { result } = await withRegistry();
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.isFromRegistry).toBe(true));
+    expect(result.current.form).toMatchObject({
+      manufacturer: 'מאזדה', model: 'MAZDA 3', year: '2008', vehicleCode: '0292', km: '',
+    });
+  });
+
+  it('never writes over a value that the person typed', async () => {
+    const { result } = await withRegistry();
+    act(() => { result.current.set('model', '3 ספורט'); });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+    expect(result.current.form).toMatchObject({ model: '3 ספורט', year: '2008' });
+  });
+
+  it('lets the garage\'s own car win, and fills only what the garage does not have', async () => {
+    const { result } = await withRegistry({ id: 'v1', plate: '6929864', manufacturer: 'מאזדה', model: '3 האצ׳בק' });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.year).toBe('2008'));
+    expect(result.current.form).toMatchObject({
+      manufacturer: 'מאזדה', model: '3 האצ׳בק', year: '2008', vehicleCode: '0292',
+    });
+  });
+
+  it('does not ask the registry when the garage has all the details', async () => {
+    const { result, fetcher } = await withRegistry({
+      id: 'v1', plate: '6929864', manufacturer: 'מאזדה', model: '3', year: '2009', vehicle_code: '0300',
+    });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.isFromRegistry).toBe(false);
+  });
+
+  it('replaces the values of the earlier plate, and keeps a value that the person changed', async () => {
+    const { result } = await withRegistry();
+    await typePlate(result, MAZDA_PLATE);
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+
+    act(() => { result.current.set('model', 'אוקטביה RS'); });
+    await typePlate(result, SKODA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('סקודה'));
+    expect(result.current.form).toMatchObject({ model: 'אוקטביה RS', year: '2021', vehicleCode: '1174' });
+    expect(result.current.isFromRegistry).toBe(true);
+  });
+
+  it('leaves the form as it is when the registry does not know the plate', async () => {
+    const { result, fetcher } = await withRegistry();
+    await typePlate(result, '99-999-99');
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    expect(result.current.form).toMatchObject({ manufacturer: '', model: '', year: '', vehicleCode: '' });
+    expect(result.current.isFromRegistry).toBe(false);
+  });
+
+  it('leaves the form as it is when the registry fails', async () => {
+    const { result, fetcher } = await withRegistry(null, false);
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    expect(result.current.form).toMatchObject({ manufacturer: '', model: '', year: '', vehicleCode: '' });
+    expect(result.current.isFromRegistry).toBe(false);
+  });
+});
