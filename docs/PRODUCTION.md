@@ -667,6 +667,10 @@ apps and both go dark. So schema first, then auth, then the flip.
 > `cid` in the POST body. Doctypes: `invrec` = חשבונית מס-קבלה, `refund` = חשבונית זיכוי.
 > `doc/create` returns only `docnum` + `doc_url`; `doc/info` gives `doc_id` and the
 > allocation number (`invoice_reference_number`, empty until connected to רשות המסים).
+> **Allocation (iCount, 2026-12-13):** iCount asks רשות המסים itself in `doc/create`
+> when the account is connected to חשבוניות ישראל and the document is above the
+> threshold. It needs the customer's ח.פ/ע.מ in **`vat_id`** (`client_idno` only
+> prints it), and returns `invoice_reference_number` in the `doc/create` reply.
 > An invrec **requires a payment block that balances the total** (`cash:{sum}` etc.).
 > A credit note **links** to the original (`based_on`) but does **not** flip the
 > original's `is_cancelled` — the offset is the record; we mirror this by moving our

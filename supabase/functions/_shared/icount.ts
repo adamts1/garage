@@ -1,8 +1,8 @@
 // iCount — one InvoiceProvider adapter. All iCount specifics (verified against a
 // live account on 2026-07-27) are contained here: auth is a Bearer token header
 // PLUS the cid in the POST body; invrec = חשבונית מס-קבלה, refund = חשבונית זיכוי;
-// doc/create returns only docnum + doc_url, so doc/info fetches doc_id and the
-// allocation number; an invrec is rejected unless a payment block balances the
+// doc/create returns docnum + doc_url (and the allocation number when the tax
+// authority gave one), so doc/info fetches doc_id; an invrec is rejected unless a payment block balances the
 // total. To add another provider, write a sibling module exporting the same
 // InvoiceProvider shape — nothing here needs to change.
 
@@ -11,6 +11,7 @@ import type {
   LookupInput, PaymentPart, ProviderCredentials, RecordExpenseInput, RecordedExpense,
 } from './provider.ts';
 import { NotIssued } from './provider.ts';
+import { validTaxId } from './taxId.ts';
 
 /* Overridable for one reason: the local end-to-end test of issue-invoice points
    it at a stand-in server, to make the provider answer slowly, refuse, or not
@@ -231,6 +232,49 @@ async function issueWith(
   throw last;
 }
 
+/**
+ * The allocation number (מספר הקצאה) of the tax authority.
+ * iCount asks the tax authority for it in doc/create, when the account is connected to חשבוניות ישראל
+ * and the document is above the threshold.
+ * The doc/create reply holds the number when the request succeeds.
+ * doc/info has a time limit and can fail. Thus we read the doc/create reply first.
+ */
+function allocationFrom(data: Record<string, unknown>): string | null {
+  const value: unknown = data.invoice_reference_number;
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+
+  return String(value);
+}
+
+/**
+ * iCount sends vat_id (the ח.פ. or ע.מ. of the customer) to the tax authority for the allocation number.
+ * client_idno only prints the number on the document.
+ * We do not know if iCount refuses a document when the tax authority refuses the number.
+ * A refusal is a definite "no", and iCount created nothing.
+ * Thus we issue the document again without vat_id. A document without an allocation number is better than no document.
+ */
+async function issueWithVatId(
+  issue: (sendVatId: boolean) => Promise<Record<string, unknown>>,
+  hasVatId: boolean,
+): Promise<Record<string, unknown>> {
+  if (!hasVatId) {
+    return issue(false);
+  }
+
+  try {
+    return await issue(true);
+  } catch (error) {
+    if (!(error instanceof NotIssued)) {
+      throw error;
+    }
+
+    console.warn(`iCount refused the document with vat_id; issuing it without vat_id: ${error.message}`);
+    return issue(false);
+  }
+}
+
 const joinNotes = (...notes: Array<string | undefined>) => notes.filter(Boolean).join(' · ') || undefined;
 
 /** doc/create returns only docnum + doc_url; doc/info has doc_id + allocation. */
@@ -277,8 +321,10 @@ export const icountAdapter: InvoiceProvider = {
     const c = readCreds(input.credentials);
     const doctype = DOCTYPE[input.docType];
     const paying = input.docType === 'invoice_receipt';
-    const create = (note: string | undefined, apps: boolean) => call(c, 'doc/create', {
+    const vatId: string | null = validTaxId(input.customer.idNo);
+    const create = (note: string | undefined, apps: boolean, sendVatId: boolean) => call(c, 'doc/create', {
       ...(note ? { [NOTE_FIELD]: note } : {}),
+      ...(sendVatId && vatId ? { vat_id: vatId } : {}),
       doctype,
       client_name: input.customer.name,
       client_idno: input.customer.idNo || undefined,
@@ -294,14 +340,23 @@ export const icountAdapter: InvoiceProvider = {
       email_to_client: false,
       send_email: false,
     });
-    const data = await issueWith(
-      create,
-      joinNotes(input.note, paying ? cardsNote(input.payments) : undefined),
-      paying && usesApp(input.payments, input.payMethod, input.total),
+    const data = await issueWithVatId(
+      (sendVatId: boolean) => issueWith(
+        (note: string | undefined, apps: boolean) => create(note, apps, sendVatId),
+        joinNotes(input.note, paying ? cardsNote(input.payments) : undefined),
+        paying && usesApp(input.payments, input.payMethod, input.total),
+      ),
+      vatId !== null,
     );
     const docnum = String(data.docnum);
     const info = await docInfo(c, doctype, docnum).catch(() => null);
-    return { docnum, docId: info?.docId ?? null, pdfUrl: data.doc_url ?? null, allocationNumber: info?.allocationNumber ?? null, issueDate: info?.issueDate ?? null };
+    return {
+      docnum,
+      docId: info?.docId ?? null,
+      pdfUrl: data.doc_url ?? null,
+      allocationNumber: allocationFrom(data) ?? info?.allocationNumber ?? null,
+      issueDate: info?.issueDate ?? null,
+    };
   },
 
   /* A receipt prices nothing — it says money arrived and names the invoice it

@@ -22,12 +22,15 @@ http.createServer((req, res) => {
     if (path !== 'doc/create') return send(200, { status: true });
     const parsed = JSON.parse(body);
     if (mode === 'refuse') return send(200, { status: false, reason: 'refused by fake' });
+    if (mode === 'refuse_vat_id' && parsed.vat_id) return send(200, { status: false, reason: 'vat_id refused by fake' });
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     if (mode === 'html_nothing_created') return send(502, null, '<html>bad gateway</html>');   // failed before creating: what 2026-11-30 turned out to be
     const n = String(++docnum);
     made.add(n);
-    creates.push({ docnum: n, doctype: parsed.doctype, cc: parsed.cc ?? null, cash: parsed.cash ?? null });
+    creates.push({ docnum: n, doctype: parsed.doctype, cc: parsed.cc ?? null, cash: parsed.cash ?? null, vat_id: parsed.vat_id ?? null });
     if (mode === 'created_then_html') return send(502, null, '<html>bad gateway</html>');   // created, but the answer is lost
-    return send(200, { status: true, docnum: n, doc_url: `https://fake/${n}.pdf` });
+    /* Real iCount returns the allocation number in this reply when the tax authority gave one. */
+    const allocation = parsed.vat_id ? { invoice_reference_number: `ALLOC-${n}` } : {};
+    return send(200, { status: true, docnum: n, doc_url: `https://fake/${n}.pdf`, ...allocation });
   });
 }).listen(8787, () => console.log('fake iCount on 8787'));
