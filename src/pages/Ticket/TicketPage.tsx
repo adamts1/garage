@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
+  assignableWorkers, cardPaymentReference, COLUMNS, hasAppraiser, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
   waNumber, workerChip,
   type Ticket, type Worker, type WorkerMap,
 } from '@garage/shared';
@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
 import { FinalPrice } from '../../features/ticket/FinalPrice/FinalPrice';
 import { isClosed, isSettled, ticketTotals } from '../../features/ticket/ticketTotals';
+import { AppraiserSection } from '../../features/appraisers';
 import { PhotosSection } from '../../features/ticketPhotos';
 import { WorksStep } from '../../features/works';
 import {
@@ -272,6 +273,7 @@ export default function TicketPage({
         {/* ------- main column ------- */}
         <div className="tp-main">
           {isPhotosFirst && photosSection}
+          {hasAppraiser(ticket.kind) && <AppraiserSection ticket={ticket} photos={photos} canEdit={!cancelled} />}
 
           <div className="tp-row" id="tp-details">
             <section className="card">

@@ -91,6 +91,15 @@ export const IconCar = () => (
   </svg>
 );
 
+/** A clipboard with a check mark: the report of an appraiser. */
+export const IconAppraiser = () => (
+  <svg {...base}>
+    <rect x="5" y="4" width="14" height="17" rx="2" />
+    <path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />
+    <path d="m9 13 2 2 4-4" />
+  </svg>
+);
+
 export const IconDoc = () => (
   <svg {...base}>
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />

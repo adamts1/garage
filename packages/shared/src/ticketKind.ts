@@ -43,6 +43,15 @@ export function hasPhotosFirst(kind: TicketKind | undefined): boolean {
   return kind === TicketKind.BodyShop;
 }
 
+/**
+ * Only a body-shop ticket has an appraiser and the "send to appraiser" action.
+ * The rule reads the kind of the ticket and not the modules of the business:
+ * an old body-shop ticket keeps its appraiser after the module is turned off.
+ */
+export function hasAppraiser(kind: TicketKind | undefined): boolean {
+  return kind === TicketKind.BodyShop;
+}
+
 /** The modules of a business, as public.my_garages() returns them. */
 export interface GarageModules {
   hasMechanics: boolean;

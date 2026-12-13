@@ -4,12 +4,13 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { setSupabaseClient } from '@garage/shared';
+import { setPublicAppUrl, setSupabaseClient } from '@garage/shared';
 import AuthGate from '../components/auth/AuthGate';
 import { UserSheet } from '../components/auth/UserSheet';
 import EnvBadge from '../components/EnvBadge';
 import { MenuIcon } from '../components/ui';
 import { TicketsProvider } from '../lib/TicketsProvider';
+import { publicAppUrl } from '../lib/publicApp';
 import { projectUrl, supabase } from '../lib/supabase';
 import { C } from '../lib/theme';
 import '../lib/i18n';
@@ -18,6 +19,12 @@ import '../lib/i18n';
 // which carries the AsyncStorage session config the browser build does not need.
 // Module scope, so it runs on import — before any screen renders or fetches.
 setSupabaseClient(supabase, projectUrl);
+
+/**
+ * The link that goes to an appraiser is on the web app.
+ * The shared code builds the link, so it needs the address of the web app.
+ */
+setPublicAppUrl(publicAppUrl);
 
 export default function RootLayout() {
   const { t } = useTranslation();

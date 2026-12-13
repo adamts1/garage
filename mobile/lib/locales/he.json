@@ -678,5 +678,67 @@
     "today": {
       "count": "התורים של היום ({{count}})"
     }
+  },
+  "appraisers": {
+    "searchPlaceholder": "חיפוש לפי שם או טלפון",
+    "noMatch": "לא נמצא שמאי מתאים",
+    "fields": {
+      "name": "שם",
+      "phone": "טלפון",
+      "emailOptional": "מייל (לא חובה)"
+    },
+    "errors": {
+      "name": "צריך שם",
+      "phone": "צריך מספר טלפון תקין",
+      "email": "כתובת המייל אינה תקינה",
+      "phoneTaken": "כבר יש שמאי עם מספר הטלפון הזה"
+    },
+    "picker": {
+      "title": "בחירת שמאי",
+      "recent": "נשלח אליהם לאחרונה",
+      "all": "כל השמאים",
+      "addNew": "הוספת שמאי חדש",
+      "saveAndChoose": "שמירה ובחירה",
+      "existing": "השמאי {{name}} כבר ברשימה עם הטלפון הזה.",
+      "chooseExisting": "בחירה ב{{name}}",
+      "emptyList": "עדיין אין שמאים. הוסיפו את הראשון."
+    },
+    "ticket": {
+      "title": "שמאי",
+      "none": "לא נבחר שמאי",
+      "choose": "בחירת שמאי",
+      "change": "החלפה",
+      "inactiveName": "{{name}} (לא פעיל)",
+      "inactiveNote": "השמאי אינו פעיל. צריך לבחור שמאי אחר כדי לשלוח.",
+      "send": "שליחה לשמאי",
+      "noDamagePhotos": "אין תמונות נזק בכרטיס. צלמו את הנזק כדי לשלוח לשמאי.",
+      "sendLine": "{{channel}} · {{time}}",
+      "revoke": "ביטול קישור",
+      "revokeTitle": "ביטול קישור",
+      "revokeBody": "לבטל את הקישור שנשלח אל {{name}}? השמאי לא יוכל לפתוח אותו יותר.",
+      "validUntil": "בתוקף עד {{date}}",
+      "state": {
+        "valid": "בתוקף",
+        "expired": "פג תוקף",
+        "revoked": "בוטל"
+      },
+      "channel": {
+        "whatsapp": "וואטסאפ",
+        "email": "מייל"
+      },
+      "unknownAppraiser": "שמאי"
+    },
+    "send": {
+      "title": "שליחה לשמאי",
+      "to": "הקישור יישלח אל {{name}}",
+      "whatsapp": "וואטסאפ",
+      "email": "מייל",
+      "noEmail": "לשמאי אין כתובת מייל",
+      "emailSentTitle": "המייל נשלח",
+      "emailSent": "נשלח במייל אל {{to}}",
+      "noWhatsappNumber": "מספר הטלפון של השמאי אינו מתאים לוואטסאפ",
+      "dailyLimit": "הגעתם למגבלת המיילים היומית לשמאים. אפשר לשלוח בוואטסאפ.",
+      "emailFailed": "המייל לא נשלח. נסו שוב."
+    }
   }
 }

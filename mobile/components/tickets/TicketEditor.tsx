@@ -17,14 +17,15 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
-  hasPhotosFirst, isArchived, isCancelled, listWorkers, PRINT_PAGE_PX, ticketIsBilled, waLink, waMessage, waNumber,
-  workOrderHtml, worksSummary,
+  hasAppraiser, hasPhotosFirst, isArchived, isCancelled, listWorkers, PhotoStage, photosInGroup, PRINT_PAGE_PX,
+  ticketIsBilled, waLink, waMessage, waNumber, withStoredAppraiser, workOrderHtml, worksSummary,
 } from '@garage/shared';
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
 import { Button, TextPrompt } from '../ui';
+import { AppraiserCard } from './appraiser';
 import { firstTab, orderedTabs, type Tab, type TabItem } from './ticketTabs';
 import { ChecklistTab } from './tabs/ChecklistTab';
 import { DetailsTab } from './tabs/DetailsTab';
@@ -123,6 +124,17 @@ export default function TicketEditor({
   useEffect(() => {
     if (ticket && !draft) setDraft(ticket);
   }, [ticket, draft]);
+
+  /**
+   * The appraiser of the ticket saves at once, outside the draft.
+   * The draft follows the stored value. Without this step the choice looks
+   * like an edit that waits for the save button.
+   */
+  const storedAppraiserId: string | null = ticket?.appraiserId ?? null;
+  useEffect((): void => {
+    setDraft((current: Ticket | null): Ticket | null =>
+      (current === null ? current : withStoredAppraiser(current, storedAppraiserId)));
+  }, [storedAppraiserId]);
 
   const dirty = useMemo(
     () => Boolean(draft && ticket && JSON.stringify(draft) !== JSON.stringify(ticket)),
@@ -456,6 +468,14 @@ export default function TicketEditor({
             />
           )}
           {tab === 'photos' && <PhotosTab photos={photos} kind={draft.kind} />}
+          {tab === 'photos' && hasAppraiser(draft.kind) && (
+            <AppraiserCard
+              ticketKey={ticketKey}
+              appraiserId={storedAppraiserId}
+              damagePhotos={photosInGroup(photos.photos, draft.kind, PhotoStage.Damage).length}
+              canEdit={!cancelled}
+            />
+          )}
           {tab === 'history' && (
             <ChecklistTab subtasks={draft.subtasks} done={draft.done} onToggle={toggleSubtask} />
           )}

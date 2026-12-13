@@ -482,7 +482,7 @@ check(
 );
 
 /* ---------- and the anon key, which is public ---------- */
-for (const table of ['tickets', 'customers', 'items', 'works', 'work_items', 'vehicles', 'ticket_photos', 'suppliers', 'supplier_expenses', 'appointments']) {
+for (const table of ['tickets', 'customers', 'items', 'works', 'work_items', 'vehicles', 'ticket_photos', 'suppliers', 'supplier_expenses', 'appointments', 'appraisers', 'appraiser_shares']) {
   const res = await rest(`${table}?select=id&limit=1`, ANON);
   const body = res.status === 200 ? await res.json() : null;
   check(
@@ -1762,6 +1762,272 @@ check(
   'a photo cannot move into a full group, and it can change in its own full group',
   moveToFull.status >= 400 && captionOnFull.status < 300,
   `move got ${moveToFull.status}, caption got ${captionOnFull.status}`,
+);
+
+/* --------------------------------------------------------------------------
+ *  Appraisers and the appraiser link (20261213110000).
+ *  A body shop keeps a list of appraisers. A link to an appraiser is made by
+ *  one database function, and the public page reads it by its code only.
+ * -------------------------------------------------------------------------- */
+
+const SHARE_CODE = /^[a-km-np-z2-9]{10}$/;
+
+const addAppraiser = async (tenant, fields) => {
+  const res = await rest('appraisers', tenant.token, {
+    method: 'POST',
+    headers: representation,
+    body: JSON.stringify(fields),
+  });
+  const body = await res.json();
+  return { status: res.status, row: Array.isArray(body) ? body[0] : undefined, message: body?.message ?? '' };
+};
+
+const makeShare = async (tenant, ticketKey, appraiserId, channel) => {
+  const res = await rpc('create_appraiser_share', tenant.token, {
+    p_ticket_key: ticketKey,
+    p_appraiser: appraiserId,
+    p_channel: channel,
+  });
+  const body = await res.json();
+  return { status: res.status, share: res.status < 300 ? body : undefined, message: body?.message ?? '' };
+};
+
+/** The answer of the function that the public page reads. Only the service role can call it. */
+const shareView = async (code) =>
+  (await admin('/rest/v1/rpc/appraiser_share_view', { method: 'POST', body: JSON.stringify({ p_code: code }) })).json();
+
+/** The file must exist, because the public page signs an address for it. */
+const addRealPhoto = async (tenant, ticketId, name, stage) => {
+  await storage(`object/ticket-photos/${tenant.garage.id}/limit-${stamp}/${name}.jpg`, tenant.token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: `pretend this is ${name}`,
+  });
+  return addPhotoRow(tenant, ticketId, name, stage);
+};
+
+const avi = await addAppraiser(bodyShop, { name: 'אבי לוי', phone: '050-1112233', email: 'avi@appraiser.test' });
+check('a member adds an appraiser to the list of the business', avi.status < 300 && avi.row?.is_active === true, `got ${avi.status} ${avi.message}`);
+
+const bothSeesAvi = await (await rest(`appraisers?id=eq.${avi.row?.id}&select=id`, both.token)).json();
+check('another business does not see the appraiser', Array.isArray(bothSeesAvi) && bothSeesAvi.length === 0, JSON.stringify(bothSeesAvi));
+
+const samePhone = await addAppraiser(bodyShop, { name: 'אבי שני', phone: '0501112233' });
+check(
+  'the same phone twice is refused, however it is written',
+  samePhone.status === 409 && samePhone.message.includes('appraisers_garage_phone_key'),
+  `got ${samePhone.status} ${samePhone.message}`,
+);
+
+const samePhoneElsewhere = await addAppraiser(both, { name: 'אבי אצל אחר', phone: '050-1112233' });
+check('the same phone in another business is a different appraiser', samePhoneElsewhere.status < 300, `got ${samePhoneElsewhere.status}`);
+
+const appraiserNoName = await addAppraiser(bodyShop, { name: '  ', phone: '050-0000001' });
+const noPhone = await addAppraiser(bodyShop, { name: 'בלי טלפון', phone: '---' });
+const appraiserBadEmail = await addAppraiser(bodyShop, { name: 'מייל שגוי', phone: '050-0000002', email: 'not an address' });
+check(
+  'an appraiser needs a name, a phone with digits and a real email address',
+  appraiserNoName.status >= 400 && noPhone.status >= 400 && appraiserBadEmail.status >= 400,
+  `no name ${appraiserNoName.status}, no phone ${noPhone.status}, bad email ${appraiserBadEmail.status}`,
+);
+
+const benny = await addAppraiser(bodyShop, { name: 'בני כהן', phone: '052-2223344' });
+const deleteAppraiser = await rest(`appraisers?id=eq.${benny.row?.id}`, bodyShop.token, { method: 'DELETE' });
+const appraiserStillThere = await (await rest(`appraisers?id=eq.${benny.row?.id}&select=id`, bodyShop.token)).json();
+check('a member cannot delete an appraiser', deleteAppraiser.status >= 400 && appraiserStillThere.length === 1, `got ${deleteAppraiser.status}`);
+
+/* The appraiser on a ticket. */
+const claim = await makeKindTicket(bodyShop, 'door after a crash', 'body_shop');
+const setAppraiser = (tenant, ticketId, appraiserId) =>
+  rest(`tickets?id=eq.${ticketId}`, tenant.token, { method: 'PATCH', body: JSON.stringify({ appraiser_id: appraiserId }) });
+
+const choose = await setAppraiser(bodyShop, claim.row?.id, avi.row?.id);
+const chosen = await (await rest(`tickets?id=eq.${claim.row?.id}&select=appraiser_id`, bodyShop.token)).json();
+check('a body-shop ticket takes an appraiser of its business', choose.status < 300 && chosen?.[0]?.appraiser_id === avi.row?.id, `got ${choose.status}`);
+
+const foreignAppraiser = await setAppraiser(bodyShop, claim.row?.id, samePhoneElsewhere.row?.id);
+check('a ticket refuses an appraiser of another business', foreignAppraiser.status >= 400, `got ${foreignAppraiser.status}`);
+
+const onMechanics = await setAppraiser(both, bothMechanics.row?.id, samePhoneElsewhere.row?.id);
+check('a mechanics ticket refuses an appraiser', onMechanics.status >= 400, `got ${onMechanics.status}`);
+
+/* The link. */
+const noPhotosYet = await makeShare(bodyShop, claim.row?.key, avi.row?.id, 'whatsapp');
+check(
+  'a ticket with no damage photos gets no link',
+  noPhotosYet.status >= 400 && noPhotosYet.message.includes('no damage photos'),
+  `got ${noPhotosYet.status} ${noPhotosYet.message}`,
+);
+
+await addRealPhoto(bodyShop, claim.row?.id, 'claim-repair', 'repair');
+const repairOnly = await makeShare(bodyShop, claim.row?.id ? claim.row.key : '', avi.row?.id, 'whatsapp');
+check('a photo of the repair is not a damage photo', repairOnly.status >= 400, `got ${repairOnly.status}`);
+
+const damageOne = await addRealPhoto(bodyShop, claim.row?.id, 'claim-damage-1', 'damage');
+const damageTwo = await addRealPhoto(bodyShop, claim.row?.id, 'claim-damage-2', 'damage');
+
+const mechanicsShare = await makeShare(both, bothMechanics.row?.key, samePhoneElsewhere.row?.id, 'whatsapp');
+check(
+  'a mechanics ticket gets no link',
+  mechanicsShare.status >= 400 && mechanicsShare.message.includes('body-shop'),
+  `got ${mechanicsShare.status} ${mechanicsShare.message}`,
+);
+
+const foreignShare = await makeShare(bodyShop, claim.row?.key, samePhoneElsewhere.row?.id, 'whatsapp');
+check('a link refuses an appraiser of another business', foreignShare.status >= 400, `got ${foreignShare.status} ${foreignShare.message}`);
+
+/* A ticket key is a number inside one business. Thus a business cannot name the ticket of another business at all. */
+const unknownTicket = await makeShare(bodyShop, 'GAR-999999', avi.row?.id, 'whatsapp');
+check(
+  'a link refuses a ticket that the business does not have',
+  unknownTicket.status >= 400 && unknownTicket.message.includes('not in this garage'),
+  `got ${unknownTicket.status} ${unknownTicket.message}`,
+);
+
+await rest(`appraisers?id=eq.${benny.row?.id}`, bodyShop.token, { method: 'PATCH', body: JSON.stringify({ is_active: false }) });
+const inactiveShare = await makeShare(bodyShop, claim.row?.key, benny.row?.id, 'whatsapp');
+check(
+  'a link refuses an appraiser that is not active',
+  inactiveShare.status >= 400 && inactiveShare.message.includes('not active'),
+  `got ${inactiveShare.status} ${inactiveShare.message}`,
+);
+await rest(`appraisers?id=eq.${benny.row?.id}`, bodyShop.token, { method: 'PATCH', body: JSON.stringify({ is_active: true }) });
+
+const emailWithNoAddress = await makeShare(bodyShop, claim.row?.key, benny.row?.id, 'email');
+check(
+  'an email link refuses an appraiser with no email',
+  emailWithNoAddress.status >= 400 && emailWithNoAddress.message.includes('no email'),
+  `got ${emailWithNoAddress.status} ${emailWithNoAddress.message}`,
+);
+
+const unknownChannel = await makeShare(bodyShop, claim.row?.key, avi.row?.id, 'fax');
+check('an unknown channel is refused', unknownChannel.status >= 400, `got ${unknownChannel.status}`);
+
+const sent = await makeShare(bodyShop, claim.row?.key, avi.row?.id, 'whatsapp');
+const lifeDays = (new Date(sent.share?.expires_at) - new Date(sent.share?.created_at)) / 86_400_000;
+check(
+  'a link is made for a body-shop ticket with a damage photo',
+  sent.status < 300 && SHARE_CODE.test(sent.share?.code ?? '') && sent.share?.sent_to === '050-1112233',
+  `got ${sent.status} ${sent.message} ${JSON.stringify(sent.share)}`,
+);
+check('a link lives 14 days', Math.abs(lifeDays - 14) < 0.01, `${lifeDays} days`);
+check(
+  'the answer holds what the message needs: the business, the car and the number of damage photos',
+  sent.share?.garage_name === 'Body shop' && sent.share?.damage_photos === 2 && typeof sent.share?.car === 'object',
+  JSON.stringify(sent.share),
+);
+
+const emailShare = await makeShare(bodyShop, claim.row?.key, avi.row?.id, 'email');
+check(
+  'an email link goes to the email of the appraiser, and a second send makes a second link',
+  emailShare.status < 300 && emailShare.share?.sent_to === 'avi@appraiser.test' && emailShare.share?.code !== sent.share?.code,
+  `got ${emailShare.status} ${JSON.stringify(emailShare.share)}`,
+);
+
+const forgedShare = await rest('appraiser_shares', bodyShop.token, {
+  method: 'POST',
+  body: JSON.stringify({
+    garage_id: bodyShop.garage.id,
+    ticket_id: claim.row?.id,
+    appraiser_id: avi.row?.id,
+    channel: 'whatsapp',
+    sent_to: '050-1112233',
+    expires_at: '2099-01-01T00:00:00Z',
+  }),
+});
+const longerLife = await rest(`appraiser_shares?id=eq.${sent.share?.id}`, bodyShop.token, {
+  method: 'PATCH',
+  headers: representation,
+  body: JSON.stringify({ expires_at: '2099-01-01T00:00:00Z' }),
+});
+const longerLifeRows = longerLife.status < 300 ? await longerLife.json() : [];
+check(
+  'a member cannot write a link row directly',
+  forgedShare.status >= 400 && (longerLife.status >= 400 || longerLifeRows.length === 0),
+  `insert got ${forgedShare.status}, update got ${longerLife.status}`,
+);
+
+const ownShares = await (await rest(`appraiser_shares?ticket_id=eq.${claim.row?.id}&select=id`, bodyShop.token)).json();
+const foreignShares = await (await rest(`appraiser_shares?ticket_id=eq.${claim.row?.id}&select=id`, both.token)).json();
+check(
+  'the business reads its links, and another business reads none of them',
+  ownShares.length === 2 && Array.isArray(foreignShares) && foreignShares.length === 0,
+  `own ${ownShares.length}, foreign ${JSON.stringify(foreignShares)}`,
+);
+
+/* What the public page shows. */
+const view = await shareView(sent.share?.code);
+const viewText = JSON.stringify(view);
+check(
+  'a valid link shows the business, the ticket number and the car',
+  view?.state === 'valid' && view?.garage?.name === 'Body shop' && view?.ticket_key === claim.row?.key && typeof view?.car === 'object',
+  viewText,
+);
+check(
+  'a valid link shows the damage photos only, in the order they were taken',
+  view?.photos?.length === 2 && view.photos[0].path === damageOne.row?.path && view.photos[1].path === damageTwo.row?.path
+    && !viewText.includes('claim-repair'),
+  JSON.stringify(view?.photos),
+);
+check(
+  'a valid link never shows the customer',
+  !viewText.includes('door after a crash customer') && !('customer_name' in (view ?? {})) && !('phone' in (view ?? {})),
+  viewText,
+);
+
+const laterPhoto = await addRealPhoto(bodyShop, claim.row?.id, 'claim-damage-3', 'damage');
+const liveView = await shareView(sent.share?.code);
+check('the link is live: a damage photo added after the send appears', liveView?.photos?.length === 3, `${liveView?.photos?.length} photos`);
+await rest(`ticket_photos?id=eq.${laterPhoto.row?.id}`, bodyShop.token, { method: 'DELETE' });
+
+const memberView = await rpc('appraiser_share_view', bodyShop.token, { p_code: sent.share?.code });
+const anonView = await rpc('appraiser_share_view', ANON, { p_code: sent.share?.code });
+check(
+  'only the service role reads the public view',
+  memberView.status >= 400 && anonView.status >= 400,
+  `member got ${memberView.status}, anon got ${anonView.status}`,
+);
+
+check('an unknown code shows nothing', (await shareView('aaaaaaaaaa')) === null);
+
+await admin(`/rest/v1/appraiser_shares?id=eq.${emailShare.share?.id}`, {
+  method: 'PATCH',
+  body: JSON.stringify({ expires_at: '2026-01-01T00:00:00Z' }),
+});
+const expiredView = await shareView(emailShare.share?.code);
+check(
+  'an expired link shows its state and the business, and no car and no photos',
+  expiredView?.state === 'expired' && expiredView?.garage?.name === 'Body shop' && !('car' in expiredView) && !('photos' in expiredView),
+  JSON.stringify(expiredView),
+);
+
+const foreignRevoke = await rpc('revoke_appraiser_share', both.token, { p_share: sent.share?.id });
+const stillValid = await shareView(sent.share?.code);
+check('another business cannot revoke the link', foreignRevoke.status >= 400 && stillValid?.state === 'valid', `got ${foreignRevoke.status}`);
+
+const revoke = await rpc('revoke_appraiser_share', bodyShop.token, { p_share: sent.share?.id });
+const firstRevokedAt = await revoke.json();
+const revokedView = await shareView(sent.share?.code);
+check(
+  'a member revokes a link, and the link then shows no car and no photos',
+  revoke.status < 300 && revokedView?.state === 'revoked' && !('car' in revokedView) && !('photos' in revokedView),
+  `got ${revoke.status} ${JSON.stringify(revokedView)}`,
+);
+
+const revokeAgain = await (await rpc('revoke_appraiser_share', bodyShop.token, { p_share: sent.share?.id })).json();
+check('a second revoke keeps the time of the first', revokeAgain === firstRevokedAt, `${firstRevokedAt} then ${revokeAgain}`);
+
+/* An appraiser that is switched off stays on the old ticket. */
+await rest(`appraisers?id=eq.${avi.row?.id}`, bodyShop.token, { method: 'PATCH', body: JSON.stringify({ is_active: false }) });
+const oldTicket = await (await rest(`tickets?id=eq.${claim.row?.id}&select=appraiser_id`, bodyShop.token)).json();
+const editOldTicket = await rest(`tickets?id=eq.${claim.row?.id}`, bodyShop.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ notes: 'the appraiser came on Sunday' }),
+});
+check(
+  'an appraiser that is not active stays on the old ticket, and the ticket still saves',
+  oldTicket?.[0]?.appraiser_id === avi.row?.id && editOldTicket.status < 300,
+  `appraiser ${oldTicket?.[0]?.appraiser_id}, edit got ${editOldTicket.status}`,
 );
 
 if (failures) {

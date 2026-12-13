@@ -56,6 +56,12 @@ export interface Ticket {
    */
   kind?: TicketKind;
 
+  /**
+   * The appraiser of a body-shop ticket. Read back only: ticketToRow does not
+   * send it, and setTicketAppraiser writes it at once. Null on a mechanics ticket.
+   */
+  appraiserId?: string | null;
+
   /* captured on creation, shown on the ticket page */
   phone?: string;
   /** The customer's second phone, copied from the record (20261203090000). */
