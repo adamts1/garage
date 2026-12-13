@@ -3,8 +3,9 @@ import {
   customersWithPhone, getCustomer, idNumberConflict, intakeFlags, isUsablePhone, matchCustomers,
   matchVehiclesByPlate, nextTicketNumbers, openTicketsFor, ownersOfPlate, ticketsOnCarFor, ticketsBilled, phoneConflict, searchCustomers,
   subtasksFromWorks, titleFromWorks, worksSummary,
+  applyRegistryFill, dropRegistryFill, findRegistryFill, isRegistryFillOf,
   type Customer, type CustomerWithVehicles, type PhoneConflict, type Priority, type Ticket, type TicketWork,
-  type PlateOwner, type Vehicle,
+  type CarDetails, type PlateOwner, type RegistryFill, type Vehicle,
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isConfigured } from '../../lib/supabase';
@@ -124,6 +125,23 @@ export function missingRequired(form: TicketForm): RequiredField[] {
   return missing;
 }
 
+/**
+ * The form with its empty car details filled from a car that the garage has on file.
+ * A typed value stays. The km is the reading of this visit, thus it is never copied.
+ */
+export function withKnownCar<Form extends CarDetails>(form: Form, known: Vehicle | undefined): Form {
+  if (!known) {
+    return form;
+  }
+  return {
+    ...form,
+    manufacturer: form.manufacturer || known.manufacturer || '',
+    model: form.model || known.model || '',
+    year: form.year || known.year || '',
+    vehicleCode: form.vehicleCode || known.vehicle_code || '',
+  };
+}
+
 export interface UseNewTicketOptions {
   tickets: Ticket[];
   setTickets: Dispatch<SetStateAction<Ticket[]>>;
@@ -172,6 +190,8 @@ export function useNewTicket({
   const [vehicleChoices, setVehicleChoices] = useState<Vehicle[]>([]);
   /** A typed plate whose car several customers share — they choose who came. */
   const [ownerChoices, setOwnerChoices] = useState<PlateOwner[]>([]);
+  /** The car details that the public vehicle registry put into the form, and their plate. */
+  const [registryFill, setRegistryFill] = useState<RegistryFill | null>(null);
 
   /* Known customers, asked of the database as the box is typed in. This used
      to load every customer and every car up front and filter them here — which
@@ -266,6 +286,40 @@ export function useNewTicket({
     setVehicleChoices([]);
   }, [fillVehicle]);
 
+  /**
+   * The registry step. It runs after the answer about the garage's own cars,
+   * because the garage's own description of a car wins. The registry gives
+   * values only for the details that are still empty after that.
+   */
+  const fillFromRegistry = useCallback(async (typed: string, known: Vehicle | undefined): Promise<void> => {
+    const readForm = (): TicketForm => withKnownCar(formRef.current, known);
+    const fill: RegistryFill | null = await findRegistryFill(typed, readForm);
+    if (fill === null) {
+      return;
+    }
+
+    setForm((prev: TicketForm): TicketForm => applyRegistryFill(prev, fill));
+    setRegistryFill(fill);
+  }, []);
+
+  /**
+   * If the plate changed, the registry values on the form describe another car.
+   * Thus we remove them before we ask about the new plate.
+   */
+  const dropEarlierRegistryFill = useCallback((typed: string): void => {
+    if (registryFill === null || isRegistryFillOf(registryFill, typed)) {
+      return;
+    }
+
+    /**
+     * The steps below read the form before the next render.
+     * Thus the copy in the ref gets the change now.
+     */
+    formRef.current = dropRegistryFill(formRef.current, registryFill);
+    setForm((prev: TicketForm): TicketForm => dropRegistryFill(prev, registryFill));
+    setRegistryFill(null);
+  }, [registryFill]);
+
   /** A plate typed by hand that is already on file is that car, with that
    *  car's details — one plate, one description (2026-11-04). Fills what is
    *  still blank and leaves alone what was typed; the database does the same
@@ -279,23 +333,22 @@ export function useNewTicket({
     setOwnerChoices([]);
     if (!isConfigured || !form.licensePlate.trim()) return;
     const typed = form.licensePlate;
-    void ownersOfPlate(typed).then((owners) => {
-      const known = owners[0]?.vehicle;
-      const now = formRef.current;
-      // Typed over while the answer was on its way: it is about another plate.
-      if (!known || now.licensePlate !== typed) return;
-      setForm((prev) => ({
-        ...prev,
-        manufacturer: prev.manufacturer || known.manufacturer || '',
-        model: prev.model || known.model || '',
-        year: prev.year || known.year || '',
-        vehicleCode: prev.vehicleCode || known.vehicle_code || '',
-      }));
-      if (now.customerId || now.customerName.trim() || now.customerPhone.trim()) return;
-      if (owners.length === 1) fillCustomer(owners[0].customer);
-      else setOwnerChoices(owners);
-    }).catch(() => {});
-  }, [fillCustomer, form.licensePlate]);
+    dropEarlierRegistryFill(typed);
+    void ownersOfPlate(typed)
+      .then((owners): Vehicle | undefined => {
+        const known = owners[0]?.vehicle;
+        const now = formRef.current;
+        // Typed over while the answer was on its way: it is about another plate.
+        if (!known || now.licensePlate !== typed) return known;
+        setForm((prev) => withKnownCar(prev, known));
+        if (now.customerId || now.customerName.trim() || now.customerPhone.trim()) return known;
+        if (owners.length === 1) fillCustomer(owners[0].customer);
+        else setOwnerChoices(owners);
+        return known;
+      })
+      .catch((): undefined => undefined)
+      .then((known: Vehicle | undefined): Promise<void> => fillFromRegistry(typed, known));
+  }, [dropEarlierRegistryFill, fillCustomer, fillFromRegistry, form.licensePlate]);
 
   const pickOwner = useCallback((o: PlateOwner) => fillCustomer(o.customer), [fillCustomer]);
 
@@ -535,6 +588,7 @@ export function useNewTicket({
     matches, plateMatches, showMatches, setShowMatches,
     vehicleChoices, pickCustomer, pickVehicle, pickPlate, fillKnownPlate,
     ownerChoices, pickOwner,
+    isFromRegistry: isRegistryFillOf(registryFill, form.licensePlate),
     openTickets, askOpenTicket, setAskOpenTicket, confirmOpenAnother, goToOpenTicket,
     totals, canSave, missing, invalid, touch,
     conflict, idConflict, adoptConflict, adoptIdConflict, submit,

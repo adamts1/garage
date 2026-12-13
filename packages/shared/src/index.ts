@@ -23,6 +23,7 @@
 export * from './types';
 export * from './identity';
 export * from './vehicleCatalog';
+export * from './plateRegistry';
 export * from './catalog';
 export * from './money';
 export * from './intake';
