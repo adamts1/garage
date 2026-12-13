@@ -9,62 +9,79 @@
    and the message belongs next to the step that failed. What comes back is a
    list and three functions, which leaves PhotosTab purely presentational. */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useTranslation } from 'react-i18next';
 import {
-  deleteTicketPhoto, isPhotoLimitError, listTicketPhotos, PHOTO_LIMIT, uploadTicketPhoto,
-  type TicketPhoto,
+  deleteTicketPhoto, hasPhotoStages, isPhotoLimitError, listTicketPhotos, PHOTO_JPEG_QUALITY, PHOTO_MAX_EDGE,
+  photoLimit, PhotoStage, remainingPhotos, uploadTicketPhoto,
+  type PhotoFileBase64, type TicketKind, type TicketPhoto,
 } from '@garage/shared';
 
-/** A photo of a scratched bumper does not need 12MP, and the mechanic is usually on cellular. */
-const QUALITY = 0.7;
-
-/* The longest edge an uploaded photo is allowed to have.
-
-   `quality` above is compression, not size — it re-encodes the twelve
-   megapixels the camera produced and hands over two to four megabytes anyway.
-   On the wifi in a garage that is ten to thirty seconds of the mechanic holding
-   a phone up, and it is why uploading felt broken.
-
-   1600 is well above what any screen here shows: the grid draws thumbnails a
-   third of a phone wide, and the viewer is one phone wide. It is also above
-   what the photos are for — a scratch, a dent, an odometer — while being about
-   a tenth of the bytes.
-
-   Downscaling only. resize() enlarges just as willingly, and a small photo blown
-   up to 1600 is a bigger upload than the one that was picked. */
-const MAX_EDGE = 1600;
-
-const shrink = async (asset: ImagePicker.ImagePickerAsset) => {
+/**
+ * Makes a photo small enough for an upload. The numbers are in @garage/shared (photoRules.ts).
+ *
+ * The quality is compression and not size: it encodes again the 12 megapixels of the camera,
+ * and the file is still 2 to 4 megabytes. On the wifi of a garage that is 10 to 30 seconds
+ * for each photo. Thus the photo is made smaller first.
+ *
+ * The resize makes a photo smaller only. A small photo that is made larger is a larger upload.
+ */
+const shrink = async (asset: ImagePicker.ImagePickerAsset): Promise<PhotoFileBase64> => {
   const context = ImageManipulator.manipulate(asset.uri);
-  if (Math.max(asset.width, asset.height) > MAX_EDGE) {
-    context.resize(asset.width >= asset.height ? { width: MAX_EDGE } : { height: MAX_EDGE });
+  if (Math.max(asset.width, asset.height) > PHOTO_MAX_EDGE) {
+    context.resize(asset.width >= asset.height ? { width: PHOTO_MAX_EDGE } : { height: PHOTO_MAX_EDGE });
   }
   const image = await context.renderAsync();
-  /* Base64 is produced here rather than by the picker. The picker's own
-     `base64: true` encoded the full-size original — a four-megabyte string
-     across the bridge, and a hand-written decoder walking every character of it
-     on the other side — for an image we were about to throw away. */
-  const out = await image.saveAsync({ format: SaveFormat.JPEG, compress: QUALITY, base64: true });
+  /**
+   * The base64 text is made here and not by the picker. The picker encodes the
+   * full-size original, which is 4 megabytes of text for a photo that is not used.
+   */
+  const out = await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_JPEG_QUALITY, base64: true });
+
   return { base64: out.base64 ?? '', mime: 'image/jpeg', ext: 'jpg' };
 };
 
-export type PhotoSource = 'camera' | 'library';
+/** Where a new photo comes from. */
+export enum PhotoSource {
+  Camera = 'camera',
+  Library = 'library',
+}
 
-export function useTicketPhotos(ticketKey: string) {
+/** A photo that the person selected and that is not in the database yet. */
+export interface WaitingPhoto {
+  /** The local file. The grid shows it while the upload runs. */
+  uri: string;
+  stage: PhotoStage;
+  asset: ImagePicker.ImagePickerAsset;
+}
+
+/**
+ * @param kind The kind of the ticket. It decides the limit, and whether the photos are in two groups.
+ */
+export function useTicketPhotos(ticketKey: string, kind?: TicketKind) {
   const { t } = useTranslation();
 
   const [photos, setPhotos] = useState<TicketPhoto[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  /* The local files of photos still going up, so the grid can show them at once.
-     Even a fast upload is a second or two of a screen that looks like it ignored
-     the shutter; the tile appearing immediately is the difference between
-     waiting and wondering whether it worked. */
-  const [pending, setPending] = useState<string[]>([]);
+  /**
+   * The photos that wait for their upload, in order. The grid shows them at once.
+   * An upload takes a second or two, and a tile that appears immediately tells
+   * the worker that the camera took the photo.
+   */
+  const [waiting, setWaiting] = useState<WaitingPhoto[]>([]);
+  /**
+   * The same list for the code that uploads. The upload loop runs across
+   * renders, so it reads the list from a ref and not from the state of one render.
+   */
+  const queue = useRef<WaitingPhoto[]>([]);
+  const isUploadRunning = useRef<boolean>(false);
+  /** The kind of the ticket for the upload loop. The ticket can load after the first render. */
+  const kindRef = useRef<TicketKind | undefined>(kind);
+  kindRef.current = kind;
 
   useEffect(() => {
     if (!ticketKey) return;
@@ -79,73 +96,124 @@ export function useTicketPhotos(ticketKey: string) {
     };
   }, [ticketKey]);
 
-  /* How many more this ticket will take.
-     A ticket holds at most PHOTO_LIMIT photos — the database enforces it, this
-     is what lets the screen say so before the camera opens rather than after an
-     upload comes back rejected. Never negative: a ticket photographed before the
-     limit existed can be over it, and it simply accepts nothing new. */
-  const remaining = Math.max(0, PHOTO_LIMIT - photos.length);
+  const hasStages: boolean = hasPhotoStages(kind);
+  const limit: number = photoLimit(kind);
 
-  const add = async (from: PhotoSource) => {
-    if (remaining === 0) {
-      Alert.alert(t('ticket.photos.limitTitle'), t('ticket.photos.limitBody', { count: PHOTO_LIMIT }));
+  const waitingIn = (stage: PhotoStage): number => {
+    if (!hasStages) {
+      return waiting.length;
+    }
+
+    return waiting.filter((photo: WaitingPhoto): boolean => photo.stage === stage).length;
+  };
+
+  /**
+   * How many more photos the group of this stage takes. The photos that wait for
+   * their upload count also, so the worker cannot select more than the group holds.
+   * The database enforces the limit. This number lets the screen say so before the camera opens.
+   */
+  const remainingIn = (stage: PhotoStage): number => remainingPhotos(photos, kind, stage, waitingIn(stage));
+
+  const sayGroupIsFull = (): void => {
+    Alert.alert(
+      t('ticket.photos.limitTitle'),
+      hasPhotoStages(kindRef.current)
+        ? t('ticket.photos.stageLimitBody', { count: photoLimit(kindRef.current) })
+        : t('ticket.photos.limitBody', { count: photoLimit(kindRef.current) }),
+    );
+  };
+
+  const setQueue = (next: WaitingPhoto[]): void => {
+    queue.current = next;
+    setWaiting(next);
+  };
+
+  /**
+   * Uploads the photos of the queue one at a time. Parallel uploads on the wifi
+   * of a garage end in timeouts. The camera stays free while this runs: a new
+   * photo joins the end of the queue.
+   */
+  const runUploads = async (): Promise<void> => {
+    if (isUploadRunning.current) {
+      return;
+    }
+    isUploadRunning.current = true;
+    setUploading(true);
+
+    try {
+      while (queue.current.length > 0) {
+        const next: WaitingPhoto = queue.current[0];
+        const file: PhotoFileBase64 = await shrink(next.asset);
+
+        if (file.base64) {
+          const photo: TicketPhoto = await uploadTicketPhoto(ticketKey, file, { kind: kindRef.current, stage: next.stage });
+          /** Each photo appears when it lands, and its placeholder goes at the same time. */
+          setPhotos((prev) => [...prev, photo]);
+        }
+        setQueue(queue.current.filter((photo: WaitingPhoto): boolean => photo !== next));
+      }
+    } catch (e: any) {
+      /**
+       * The limit refused the photo: the count before the upload, or the trigger
+       * when a second device filled the group. This is not an upload failure.
+       */
+      if (isPhotoLimitError(e)) {
+        sayGroupIsFull();
+      } else {
+        Alert.alert(t('ticket.photos.uploadFailed'), e?.message ?? t('ticket.photos.uploadFailedBody'));
+      }
+      /**
+       * The photos that are left did not go up, and the message said so.
+       * A tile that shows an upload forever tells the worker the opposite.
+       */
+      setQueue([]);
+    } finally {
+      isUploadRunning.current = false;
+      setUploading(false);
+    }
+  };
+
+  const add = async (from: PhotoSource, stage: PhotoStage = PhotoStage.Damage): Promise<void> => {
+    const room: number = remainingIn(stage);
+    if (room === 0) {
+      sayGroupIsFull();
       return;
     }
 
     const permission =
-      from === 'camera'
+      from === PhotoSource.Camera
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!permission.granted) {
       Alert.alert(
         t('ticket.photos.permissionTitle'),
-        from === 'camera' ? t('ticket.photos.cameraPermission') : t('ticket.photos.libraryPermission'),
+        from === PhotoSource.Camera ? t('ticket.photos.cameraPermission') : t('ticket.photos.libraryPermission'),
       );
       return;
     }
 
     const result =
-      from === 'camera'
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: QUALITY })
+      from === PhotoSource.Camera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: PHOTO_JPEG_QUALITY })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
-            quality: QUALITY,
-            allowsMultipleSelection: remaining > 1,
-            // Only as many as the ticket can still take, so the picker refuses a
-            // third rather than the upload doing it one photo too late.
-            selectionLimit: remaining,
+            quality: PHOTO_JPEG_QUALITY,
+            allowsMultipleSelection: room > 1,
+            /**
+             * Only as many as the group still takes. The picker refuses one more,
+             * and not the upload, which is one photo too late.
+             */
+            selectionLimit: room,
           });
     if (result.canceled) return;
 
-    const chosen = result.assets.slice(0, remaining);
-    setPending(chosen.map((a) => a.uri));
-    setUploading(true);
-    try {
-      // Sequential: parallel uploads on a garage's wifi is how you get timeouts.
-      for (const asset of chosen) {
-        const file = await shrink(asset);
-        if (!file.base64) continue;
-        const photo = await uploadTicketPhoto(ticketKey, file);
-        setPhotos((prev) => [...prev, photo]); // each one appears as it lands
-        // Its placeholder goes as the real tile arrives, so neither blinks.
-        setPending((prev) => prev.filter((uri) => uri !== asset.uri));
-      }
-    } catch (e: any) {
-      // The cap refused it — from the count above, or from the trigger when
-      // another device filled the ticket while this one was picking. Not a
-      // failure to report as one.
-      if (isPhotoLimitError(e)) {
-        Alert.alert(t('ticket.photos.limitTitle'), t('ticket.photos.limitBody', { count: PHOTO_LIMIT }));
-      } else {
-        Alert.alert(t('ticket.photos.uploadFailed'), e?.message ?? t('ticket.photos.uploadFailedBody'));
-      }
-    } finally {
-      setUploading(false);
-      // Whatever is left never made it — an error already said so, and a tile
-      // stuck mid-upload forever would claim otherwise.
-      setPending([]);
-    }
+    const chosen: WaitingPhoto[] = result.assets
+      .slice(0, room)
+      .map((asset: ImagePicker.ImagePickerAsset): WaitingPhoto => ({ uri: asset.uri, stage, asset }));
+
+    setQueue([...queue.current, ...chosen]);
+    void runUploads();
   };
 
   /** Asks first — a photo is the only record of what the car looked like on arrival. */
@@ -165,7 +233,9 @@ export function useTicketPhotos(ticketKey: string) {
     ]);
   };
 
-  return { photos, pending, loading, uploading, remaining, add, confirmRemove };
+  return {
+    photos, waiting, loading, uploading, hasStages, limit, remainingIn, add, confirmRemove,
+  };
 }
 
 export type TicketPhotos = ReturnType<typeof useTicketPhotos>;

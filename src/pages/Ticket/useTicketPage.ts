@@ -135,18 +135,26 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
     serverRow.current = ticket;
   }, [ticket]);
 
-  /* Photos are taken on the phone; this screen is read-only for them. The
-     subscription is what makes one appear seconds after the mechanic shoots it. */
+  /**
+   * Photos come from the phone and from this page. The subscription makes a
+   * photo from the phone appear seconds after the worker takes it.
+   * The page also reads the list again after its own upload or delete, and
+   * does not wait for the subscription. The ref holds the loader of the
+   * ticket that is open, so that read needs no second subscription.
+   */
+  const loadPhotos = useRef<() => void>((): void => {});
   useEffect(() => {
     let alive = true;
     const load = () =>
       listTicketPhotos(ticket.k)
         .then((p) => { if (alive) setPhotos(p); })
         .catch(() => { if (alive) setPhotos([]); });   // an empty gallery beats a broken page
+    loadPhotos.current = (): void => { void load(); };
     void load();
     const off = subscribeToTicketPhotos(() => void load());
     return () => { alive = false; off(); };
   }, [ticket.k]);
+  const reloadPhotos = useCallback((): void => loadPhotos.current(), []);
 
   /* Cards charged for this ticket that no document records — the customer
      paid and the receipt failed. Shown as a warning while there are any, and
@@ -1042,7 +1050,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
   }, [dirty]);
 
   return {
-    draft, photos, invoice, documents, busy, totals, works, dirty,
+    draft, photos, reloadPhotos, invoice, documents, busy, totals, works, dirty,
     customer, idNumber, setIdNumber, idConflict, switchCustomer,
     /* What is still creditable, and whether this user may. Both are needed to
        decide the button: a fully credited invoice offers nothing to anybody,

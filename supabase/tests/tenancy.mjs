@@ -1665,6 +1665,105 @@ check(
 );
 check('a module turned off opens no new ticket of that kind', newAfterOff.status >= 400, `got ${newAfterOff.status}`);
 
+/* --------------------------------------------------------------------------
+ *  Photos by stage (20261213100000).
+ *  A mechanics ticket holds 2 photos. A body-shop ticket holds 10 photos in
+ *  each stage, and each stage has its own count.
+ * -------------------------------------------------------------------------- */
+
+/** Adds one photo row the way the app does, after the file is in the bucket. */
+const addPhotoRow = async (tenant, ticketId, name, stage) => {
+  const res = await rest('ticket_photos', tenant.token, {
+    method: 'POST',
+    headers: representation,
+    body: JSON.stringify({
+      ticket_id: ticketId,
+      path: `${tenant.garage.id}/limit-${stamp}/${name}.jpg`,
+      ...(stage ? { stage } : {}),
+    }),
+  });
+  const body = await res.json();
+  return { status: res.status, row: Array.isArray(body) ? body[0] : undefined, message: body?.message ?? '' };
+};
+
+/** Adds `count` photos and returns how many the database accepted. */
+const addPhotoRows = async (tenant, ticketId, prefix, stage, count) => {
+  let accepted = 0;
+  for (let index = 0; index < count; index += 1) {
+    const added = await addPhotoRow(tenant, ticketId, `${prefix}-${index}`, stage);
+    if (added.status < 300) {
+      accepted += 1;
+    }
+  }
+  return accepted;
+};
+
+/* An app build from before the stages sends no stage. */
+const firstMechanicsPhoto = await addPhotoRow(both, bothMechanics.row?.id, 'mechanics-0');
+check(
+  'a photo with no stage is a damage photo',
+  firstMechanicsPhoto.row?.stage === 'damage',
+  `got ${firstMechanicsPhoto.status} ${firstMechanicsPhoto.row?.stage}`,
+);
+
+const unknownStage = await addPhotoRow(both, bothMechanics.row?.id, 'mechanics-unknown', 'paint');
+check('an unknown photo stage is refused', unknownStage.status >= 400, `got ${unknownStage.status}`);
+
+const secondMechanicsPhoto = await addPhotoRow(both, bothMechanics.row?.id, 'mechanics-1', 'repair');
+const thirdMechanicsPhoto = await addPhotoRow(both, bothMechanics.row?.id, 'mechanics-2');
+check(
+  'a mechanics ticket holds 2 photos, of any stage',
+  secondMechanicsPhoto.status < 300 && thirdMechanicsPhoto.status >= 400,
+  `second got ${secondMechanicsPhoto.status}, third got ${thirdMechanicsPhoto.status}`,
+);
+/* The store builds in use find the refusal by these exact words. */
+check(
+  'the refusal of a mechanics ticket keeps its text',
+  thirdMechanicsPhoto.message === 'a ticket may hold at most 2 photos',
+  thirdMechanicsPhoto.message,
+);
+
+/* bothBody is a body-shop ticket. Its module is off now, and the ticket still takes photos. */
+const damageAccepted = await addPhotoRows(both, bothBody.row?.id, 'damage', 'damage', 10);
+const eleventhDamage = await addPhotoRow(both, bothBody.row?.id, 'damage-10', 'damage');
+check(
+  'a body-shop ticket holds 10 damage photos and refuses the 11th',
+  damageAccepted === 10 && eleventhDamage.status >= 400,
+  `accepted ${damageAccepted}, the 11th got ${eleventhDamage.status}`,
+);
+check(
+  'the refusal of a body-shop ticket starts with the same words',
+  eleventhDamage.message.startsWith('a ticket may hold at most') && eleventhDamage.message.includes('10 damage'),
+  eleventhDamage.message,
+);
+
+const repairAccepted = await addPhotoRows(both, bothBody.row?.id, 'repair', 'repair', 10);
+const eleventhRepair = await addPhotoRow(both, bothBody.row?.id, 'repair-10', 'repair');
+check(
+  'a body-shop ticket still holds 10 repair photos after the damage stage is full',
+  repairAccepted === 10 && eleventhRepair.status >= 400,
+  `accepted ${repairAccepted}, the 11th got ${eleventhRepair.status}`,
+);
+
+/* A photo cannot move into a full group, and a row that keeps its stage is not refused. */
+const bodyPhotos = await (await rest(
+  `ticket_photos?ticket_id=eq.${bothBody.row?.id}&stage=eq.repair&select=id&limit=1`,
+  both.token,
+)).json();
+const moveToFull = await rest(`ticket_photos?id=eq.${bodyPhotos?.[0]?.id}`, both.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ stage: 'damage' }),
+});
+const captionOnFull = await rest(`ticket_photos?id=eq.${bodyPhotos?.[0]?.id}`, both.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ caption: 'after the paint', stage: 'repair' }),
+});
+check(
+  'a photo cannot move into a full group, and it can change in its own full group',
+  moveToFull.status >= 400 && captionOnFull.status < 300,
+  `move got ${moveToFull.status}, caption got ${captionOnFull.status}`,
+);
+
 if (failures) {
   console.error(`\x1b[31m${failures} check(s) failed.\x1b[0m\n`);
   process.exit(1);
