@@ -1,11 +1,13 @@
 import {
-  assignableWorkers, isBusinessCustomer, shekel, type Ticket, type Worker,
+  assignableWorkers, garageModules, hasKindChoice, isBusinessCustomer, openableKinds, shekel,
+  type GarageModules, type Ticket, type Worker,
 } from '@garage/shared';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../components/Field';
 import Modal from '../../components/Modal/Modal';
+import { ChosenKind, KindChoice } from '../../features/ticketKind';
 import { WorksStep } from '../../features/works';
 import { IconCar, IconCustomers, IconDoc } from '../../icons';
 import { useVehicleSuggestions } from '../../lib/useVehicleSuggestions';
@@ -74,6 +76,16 @@ export default function NewTicketPage({
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  /**
+   * A business with both modules selects the kind of the ticket first.
+   * A business with one module never sees this question.
+   */
+  const modules: GarageModules = garageModules();
+  const chosenKind = form.kind;
+  if (chosenKind === null) {
+    return <KindChoice kinds={openableKinds(modules)} onPick={form.setKind} onCancel={onCancel} />;
+  }
+
   return (
     <form
       className="intake-form"
@@ -96,6 +108,9 @@ export default function NewTicketPage({
     >
       <div className="form-head">
         <h2 className="form-title">{t('newTicket.title')}</h2>
+        {hasKindChoice(modules) && (
+          <ChosenKind kind={chosenKind} onChange={(): void => form.setKind(null)} />
+        )}
         <div className="foot-spacer" />
         <div className="tabs">
           <button type="button" className={`tab${tab === 1 ? ' on' : ''}`} onClick={() => goTo(1, 'sec-details')}>

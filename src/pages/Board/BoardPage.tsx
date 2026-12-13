@@ -1,5 +1,6 @@
 import {
-  assignableWorkers, COLUMNS, shekel, ticketNumber, workerChip, type Status, type Ticket, type Worker, type WorkerMap,
+  assignableWorkers, COLUMNS, garageModules, matchesKind, shekel, showsTicketKind, ticketNumber, workerChip,
+  type Status, type Ticket, type TicketKind, type Worker, type WorkerMap,
 } from '@garage/shared';
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +8,7 @@ import { Button } from '../../components/Button';
 import { SearchBar } from '../../components/SearchBar';
 import { Table, type Column } from '../../components/Table';
 import { TodayStrip } from '../../features/appointments';
+import { KindBadge, KindFilter } from '../../features/ticketKind';
 import { IconBoard, IconEye, IconEyeOff, IconTickets } from '../../icons';
 import { epicChip } from '../../lib/epic';
 import { showInfo, useAppDispatch } from '../../store';
@@ -34,6 +36,13 @@ export default function BoardPage({
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'board' | 'table'>('board');
   const [who, setWho] = useState<string | null>(null);
+  /** The kind that the board shows. Null shows every kind. */
+  const [kind, setKind] = useState<TicketKind | null>(null);
+  /**
+   * Only a business with tickets of both kinds sees the kind on the board.
+   * A mechanics garage sees the board as it was.
+   */
+  const showKind: boolean = useMemo(() => showsTicketKind(garageModules(), tickets), [tickets]);
 
   const { drag, hover, onPointerDown } = useBoardDrag({ setTickets, onOpenTicket });
 
@@ -51,6 +60,7 @@ export default function BoardPage({
     () =>
       tickets.filter((ticket) => {
         if (who && ticket.who !== who) return false;
+        if (!matchesKind(ticket.kind, kind)) return false;
         if (query) {
           const hay = (ticket.k + ticket.title + ticket.plate + ticket.car + ticket.customer)
             .toLowerCase();
@@ -58,7 +68,7 @@ export default function BoardPage({
         }
         return true;
       }),
-    [tickets, who, query],
+    [tickets, who, kind, query],
   );
 
   /* The table is the full list; only the board leaves the hidden ones out. */
@@ -89,6 +99,7 @@ export default function BoardPage({
             <span className={styles.epic} style={{ background: epic.bg, color: epic.c }}>
               {epic.t}
             </span>
+            {showKind && <KindBadge ticket={ticket} />}
             {ticket.blocked && <span className={styles.blocked}>⛔ {t('board.blocked')}</span>}
             {ticket.boardHidden && <span className={styles.offBoard}>{t('board.offBoard')}</span>}
           </>
@@ -192,7 +203,7 @@ export default function BoardPage({
       >
         <IconEyeOff size={15} />
       </button>
-      <CardHead ticket={ticket} />
+      <CardHead ticket={ticket} showKind={showKind} />
       <div className={styles.cardTitle}>{ticket.title}</div>
       <div className={styles.cardCar}>{ticket.car}</div>
       <CardCustomer ticket={ticket} />
@@ -272,6 +283,8 @@ export default function BoardPage({
 
         <div className={styles.spacer} />
 
+        {showKind && <KindFilter value={kind} onChange={setKind} />}
+
         <div className={styles.viewToggle}>
           <button
             type="button"
@@ -332,7 +345,7 @@ export default function BoardPage({
           className={`${styles.card} ${styles.ghost}`}
           style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}
         >
-          <CardHead ticket={ghost} />
+          <CardHead ticket={ghost} showKind={showKind} />
           <div className={styles.cardTitle}>{ghost.title}</div>
           <div className={styles.cardCar}>{ghost.car}</div>
           <CardCustomer ticket={ghost} />
@@ -346,10 +359,11 @@ export default function BoardPage({
  * The plate and the ticket number. People ask for a car by its ticket number,
  * so the number is on the card and they do not open the ticket to find it.
  */
-function CardHead({ ticket }: { ticket: Ticket }): ReactNode {
+function CardHead({ ticket, showKind }: { ticket: Ticket; showKind: boolean }): ReactNode {
   return (
     <div className={styles.cardHead}>
       <span className={styles.plate}>{ticket.plate}</span>
+      {showKind && <KindBadge ticket={ticket} />}
       <span className={styles.cardNumber}>#{ticketNumber(ticket.k)}</span>
     </div>
   );

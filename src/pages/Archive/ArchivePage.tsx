@@ -1,4 +1,7 @@
-import { COLUMNS, isArchived, isCancelled, plateKey, searchLegacyTickets, shekel, workerChip, type Ticket, type WorkerMap } from '@garage/shared';
+import {
+  COLUMNS, garageModules, isArchived, isCancelled, matchesKind, plateKey, searchLegacyTickets, shekel, showsTicketKind,
+  TICKET_KINDS, ticketKindOf, workerChip, type Ticket, type TicketKind, type WorkerMap,
+} from '@garage/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -10,6 +13,7 @@ import { Pagination } from '../../components/Pagination';
 import { SearchBar } from '../../components/SearchBar';
 import { PagedTable, Table, type Column } from '../../components/Table';
 import { TabPanel, Tabs, type TabDef } from '../../components/Tabs';
+import { KIND_LABEL_KEYS, KindBadge } from '../../features/ticketKind';
 import { IconClock, IconExcel } from '../../icons';
 import { epicChip } from '../../lib/epic';
 import { downloadXlsx } from '../../lib/xlsx';
@@ -94,6 +98,10 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
   const setTab = (id: TabId) => setParams(id === 'legacy' ? { tab: 'legacy' } : {}, { replace: true });
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
+  /** The kind that the list shows. Null shows every kind. */
+  const [kind, setKind] = useState<TicketKind | null>(null);
+  /** Only a business with tickets of both kinds sees the kind in the list. */
+  const showKind: boolean = useMemo(() => showsTicketKind(garageModules(), tickets), [tickets]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,6 +110,7 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
     const plate = plateKey(q);
     const kept = tickets.filter((ticket) =>
       matchesStatus(ticket, status)
+      && matchesKind(ticket.kind, kind)
       && (!q
         || (ticket.k + ticket.title + ticket.plate + ticket.car + ticket.customer).toLowerCase().includes(q)
         || (plate !== '' && plateKey(ticket.plate).includes(plate))),
@@ -112,7 +121,7 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
        `defaultSort` naming a key with no column silently does nothing. Clicking
        a header still re-sorts from here. */
     return [...kept].sort((a, b) => (b.createdAtISO ?? '').localeCompare(a.createdAtISO ?? ''));
-  }, [tickets, query, status]);
+  }, [tickets, query, status, kind]);
 
   const statusLabel = (ticket: Ticket): string =>
     isCancelled(ticket)
@@ -140,6 +149,7 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
             <span className={styles.epic} style={{ background: epic.bg, color: epic.c }}>
               {epic.t}
             </span>
+            {showKind && <KindBadge ticket={ticket} />}
           </>
         );
       },
@@ -212,6 +222,7 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
       columns: [
         { header: t('archive.fields.key'), width: 12 },
         { header: t('archive.fields.title'), width: 32 },
+        ...(showKind ? [{ header: t('ticketKind.label'), width: 12 }] : []),
         { header: t('archive.fields.status'), width: 14 },
         { header: t('archive.fields.customer'), width: 24 },
         { header: t('archive.fields.plate'), width: 14 },
@@ -223,6 +234,7 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
       rows: rows.map((ticket) => [
         ticket.k,
         ticket.title,
+        ...(showKind ? [t(KIND_LABEL_KEYS[ticketKindOf(ticket.kind)])] : []),
         statusLabel(ticket),
         ticket.customer,
         ticket.plate,
@@ -279,6 +291,22 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
             </select>
           )}
         </Filter>
+        {showKind && (
+          <Filter label="ticketKind.label">
+            {(id) => (
+              <select
+                id={id}
+                value={kind ?? ''}
+                onChange={(event): void => setKind(TICKET_KINDS.find((one) => one === event.target.value) ?? null)}
+              >
+                <option value="">{t('ticketKind.all')}</option>
+                {TICKET_KINDS.map((one: TicketKind) => (
+                  <option key={one} value={one}>{t(KIND_LABEL_KEYS[one])}</option>
+                ))}
+              </select>
+            )}
+          </Filter>
+        )}
       </FilterBar>
 
       <PagedTable

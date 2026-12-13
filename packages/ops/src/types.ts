@@ -29,6 +29,15 @@ export interface Environment extends EnvironmentInfo {
 
 export type MemberRole = 'admin' | 'member';
 
+/**
+ * The modules of a business. A module decides which kind of ticket the business can open.
+ * At least one module is on.
+ */
+export interface GarageModules {
+  hasMechanics: boolean;
+  hasBodyShop: boolean;
+}
+
 export interface Letterhead {
   printName: string | null;
   motto: string | null;
@@ -83,6 +92,8 @@ export interface GarageOverview {
   id: string;
   name: string;
   createdAt: string;
+  /** The value is null when the environment has no module columns yet. */
+  modules: GarageModules | null;
   letterhead: Letterhead;
   members: GarageMember[];
   invoicing: InvoicingState | null;
@@ -279,6 +290,7 @@ export interface OnboardingInput {
 
   garage: {
     name: string;
+    modules: GarageModules;
     letterhead: Partial<Letterhead>;
     seedCatalog: boolean;
   };

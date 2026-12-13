@@ -22,6 +22,7 @@
 
 export * from './types';
 export * from './identity';
+export * from './ticketKind';
 export * from './vehicleCatalog';
 export * from './catalog';
 export * from './money';

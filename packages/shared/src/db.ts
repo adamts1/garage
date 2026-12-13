@@ -8,6 +8,7 @@ import type { Ticket, Worker } from './types';
 import { clampDiscount, type PartRow, type TicketWork, type WorkDef } from './catalog';
 import { fetchAll, pageRange, PAGE_SIZE, type Page } from './paging';
 import { watchChanges } from './realtime';
+import { ticketKindOf } from './ticketKind';
 import type { LearnedVehicleModel } from './vehicleCatalog';
 
 /* ---------------- a code that is already taken ----------------
@@ -525,6 +526,7 @@ const rowToTicket = (r: any): Ticket => ({
   k: r.key,
   st: r.status,
   type: r.type,
+  kind: ticketKindOf(r.kind),
   epic: r.epic,
   prio: r.priority,
   pts: r.points,
@@ -847,6 +849,9 @@ export const createTicket = async (t: Ticket): Promise<{ key: string; job: strin
     // The record the advisor picked, when they picked one. create_ticket
     // prefers it over matching by ת״ז/phone, after checking it is ours.
     customer_id: t.customerId ?? null,
+    /* The kind goes to the database on create only. With no kind, the database
+       selects it from the modules of the business. */
+    ...(t.kind !== undefined && { kind: t.kind }),
     id_number: t.idNumber?.trim() || null,
     manufacturer: t.manufacturer?.trim() || null,
     model: t.model?.trim() || null,

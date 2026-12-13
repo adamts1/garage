@@ -27,6 +27,7 @@ import {
   readGarageContents,
   OnboardingInvalid,
   serviceClient,
+  setGarageModules,
   setInvoicingActive,
 } from '../../packages/ops/src/index.ts';
 import type { EnvId, MigrationSource, OnboardingInput } from '../../packages/ops/src/types.ts';
@@ -164,6 +165,32 @@ const POST: Record<string, Post> = {
     if (b.env === 'production' && b.confirmEnv !== 'production') throw new HttpError(400, 'type "production" to confirm');
     const { db } = await serviceClient(b.env);
     return setInvoicingActive(db, b.garageId, b.active);
+  },
+  /**
+   * The modules of one garage. Production needs its name typed.
+   * The server does this check also, because a module that goes off
+   * stops the garage from opening tickets of that kind.
+   */
+  '/api/modules': async (body) => {
+    const b = body as { env?: unknown; garageId?: unknown; hasMechanics?: unknown; hasBodyShop?: unknown; confirmEnv?: unknown };
+    if (!isEnvId(b?.env)) {
+      throw new HttpError(400, 'unknown environment');
+    }
+    if (typeof b.garageId !== 'string' || !GARAGE_ID.test(b.garageId)) {
+      throw new HttpError(400, 'garageId is not an id');
+    }
+    if (typeof b.hasMechanics !== 'boolean' || typeof b.hasBodyShop !== 'boolean') {
+      throw new HttpError(400, 'hasMechanics and hasBodyShop must be true or false');
+    }
+    if (!b.hasMechanics && !b.hasBodyShop) {
+      throw new HttpError(400, 'a garage needs at least one module');
+    }
+    if (b.env === 'production' && b.confirmEnv !== 'production') {
+      throw new HttpError(400, 'type "production" to confirm');
+    }
+
+    const { db } = await serviceClient(b.env);
+    return setGarageModules(db, b.garageId, { hasMechanics: b.hasMechanics, hasBodyShop: b.hasBodyShop });
   },
   /* Applies exactly the files the page showed — ops re-runs the dry run and
      refuses if the list moved. Production needs its name typed, and ops

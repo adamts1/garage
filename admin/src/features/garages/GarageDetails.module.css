@@ -96,6 +96,29 @@
   margin: 0;
 }
 
+/* The first switch of a card has no line above it: the head of the card is the line. */
+.cardHead + .control {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* A switch with a short note next to it. */
+.switchSide {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  font-size: 14px;
+}
+
+/* The modules of a garage as labels in the list. */
+.modulePills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* The delete block: the last card of the drawer, set apart from the cards that only show. */
 .dangerCard {
   border-color: var(--danger);

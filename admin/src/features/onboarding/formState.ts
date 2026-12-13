@@ -31,6 +31,9 @@ export interface OnboardingForm {
   confirmEnv: string;
 
   name: string;
+  /** The modules of the new business. At least one is on. */
+  hasMechanics: boolean;
+  hasBodyShop: boolean;
   letterhead: LetterheadForm;
   seedCatalog: boolean;
 
@@ -77,6 +80,8 @@ export function emptyForm(env: EnvId = 'staging'): OnboardingForm {
     env,
     confirmEnv: '',
     name: '',
+    hasMechanics: true,
+    hasBodyShop: false,
     letterhead: emptyLetterhead(),
     seedCatalog: false,
     email: '',
@@ -203,6 +208,10 @@ export function toInput(form: OnboardingForm): OnboardingInput {
     confirmEnv: form.confirmEnv,
     garage: {
       name: form.name.trim(),
+      modules: {
+        hasMechanics: form.hasMechanics,
+        hasBodyShop: form.hasBodyShop,
+      },
       letterhead: filledLetterhead(form.letterhead),
       seedCatalog: form.seedCatalog,
     },

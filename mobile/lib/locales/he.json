@@ -177,6 +177,14 @@
       "reason": "סיבה: {{reason}}"
     }
   },
+  "ticketKind": {
+    "label": "תחום",
+    "all": "הכול",
+    "mechanics": "מכונאות",
+    "body_shop": "פחחות",
+    "pick": "איזה כרטיס לפתוח?",
+    "change": "החלפה"
+  },
   "create": {
     "title": "כרטיס עבודה חדש",
     "searchPlaceholder": "חיפוש לקוח קיים לפי שם, טלפון או מספר רישוי",

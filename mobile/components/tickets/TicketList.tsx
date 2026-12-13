@@ -10,11 +10,15 @@ import { useMemo, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { COLUMNS, isArchived, isCancelled, ticketNumber, type Status, type Ticket } from '@garage/shared';
+import {
+  COLUMNS, garageModules, isArchived, isCancelled, matchesKind, showsTicketKind, ticketNumber,
+  type Status, type Ticket, type TicketKind,
+} from '@garage/shared';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, rtl, s } from '../../lib/theme';
 import { TodayStrip } from '../appointments/TodayStrip';
 import { Chip, ChipRow } from '../ui';
+import { KindBadge, KindFilter } from './kind';
 
 /** 'archive' and 'hidden' are views, not statuses — the board's chips only cover
  *  live work. */
@@ -36,6 +40,13 @@ export default function TicketList({
 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<Filter>('all');
+  /** The kind that the list shows. Null shows every kind. */
+  const [kind, setKind] = useState<TicketKind | null>(null);
+  /**
+   * A business with one module sees the list as before, with no badge and no filter.
+   * A business that turned a module off keeps them while tickets of that kind exist.
+   */
+  const showKind = useMemo((): boolean => showsTicketKind(garageModules(), tickets), [tickets]);
   const [refreshing, setRefreshing] = useState(false);
 
   /* Paid tickets that have aged past the cutoff leave the list, the way they
@@ -63,12 +74,13 @@ export default function TicketList({
     const q = query.trim().toLowerCase();
     return pool.filter((x) => {
       if (status !== 'all' && status !== 'archive' && status !== 'hidden' && x.st !== status) return false;
+      if (!matchesKind(x.kind, kind)) return false;
       if (!q) return true;
       return [x.k, x.title, x.plate, x.car, x.customer].some((f) =>
         (f ?? '').toLowerCase().includes(q),
       );
     });
-  }, [pool, query, status]);
+  }, [kind, pool, query, status]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -154,6 +166,8 @@ export default function TicketList({
           />
         </ChipRow>
 
+        {showKind ? <KindFilter value={kind} onChange={setKind} /> : null}
+
         <TodayStrip />
       </View>
 
@@ -188,6 +202,7 @@ export default function TicketList({
         renderItem={({ item }) => (
           <TicketCard
             ticket={item}
+            showKind={showKind}
             selected={item.k === selectedKey}
             onPress={() => onSelect(item.k)}
           />
@@ -202,10 +217,13 @@ function TicketCard({
   ticket,
   onPress,
   selected,
+  showKind,
 }: {
   ticket: Ticket;
   onPress: () => void;
   selected?: boolean;
+  /** True in a business that has tickets of the two kinds. */
+  showKind: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -278,6 +296,7 @@ function TicketCard({
             )}
           </Pressable>
         )}
+        {showKind && ticket.kind !== undefined ? <KindBadge kind={ticket.kind} /> : null}
         {isCancelled(ticket) && (
           <Text style={{ fontSize: 14, fontWeight: '700', color: C.danger }}>{t('ticket.cancelled.tag')}</Text>
         )}

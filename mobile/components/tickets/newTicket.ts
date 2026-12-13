@@ -21,6 +21,7 @@ import {
   worksSummary,
   EMPTY_FIELD,
   type Ticket,
+  type TicketKind,
   type TicketWork,
   type Vehicle,
 } from '@garage/shared';
@@ -121,12 +122,18 @@ export function buildNewTicket({
   works,
   existing,
   now = new Date(),
+  kind,
 }: {
   form: TicketForm;
   works: TicketWork[];
   /** Everything currently in the store, for the temporary GAR-/W- numbers. */
   existing: Ticket[];
   now?: Date;
+  /**
+   * The kind that the person selected, or the kind of the only module of the business.
+   * The database refuses a kind whose module is off.
+   */
+  kind?: TicketKind;
 }): Ticket {
   const { key, job } = nextTicketNumbers(existing);
 
@@ -135,6 +142,7 @@ export function buildNewTicket({
     job,
     st: 'todo',
     type: 'job',
+    ...(kind !== undefined && { kind }),
     epic: 'service',
     prio: 'med',
     pts: 3,

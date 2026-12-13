@@ -1533,6 +1533,138 @@ const reopen = await rest(`appointments?id=eq.${appointment?.id}`, a.token, {
 });
 check('a cancelled appointment cannot be changed', reopen.status >= 400, `got ${reopen.status}`);
 
+/* ----------------------------------------------------------------------------
+ *  Modules and ticket kind (20261213090000).
+ *  A business has the mechanics module, the body-shop module, or both.
+ *  The kind of a ticket is set when the ticket is created, and stays.
+ * -------------------------------------------------------------------------- */
+
+const modulesOf = async (tenant) => {
+  const rows = await (await rest('rpc/my_garages', tenant.token, { method: 'POST', body: '{}' })).json();
+  return rows?.[0];
+};
+
+/** Opens a ticket the way the app does, and reads back the kind that was stored. */
+const makeKindTicket = async (tenant, title, kind) => {
+  const res = await rpc('create_ticket', tenant.token, {
+    t: { title, status: 'todo', customer_name: `${title} customer`, ...(kind ? { kind } : {}) },
+  });
+  const made = await res.json();
+  const rows = made?.id
+    ? await (await rest(`tickets?id=eq.${made.id}&select=id,key,kind`, tenant.token)).json()
+    : [];
+  return { status: res.status, row: rows?.[0], error: made?.message };
+};
+
+const setModules = (tenant, modules) =>
+  admin(`/rest/v1/garages?id=eq.${tenant.garage.id}`, { method: 'PATCH', body: JSON.stringify(modules) });
+
+const aModules = await modulesOf(a);
+check(
+  'a garage is mechanics only until the admin tool says otherwise',
+  aModules?.has_mechanics === true && aModules?.has_body_shop === false,
+  JSON.stringify(aModules),
+);
+
+const oldTicketKind = await (await rest(`tickets?id=eq.${aTicket.row?.id}&select=kind`, a.token)).json();
+check('a ticket is a mechanics ticket by default', oldTicketKind?.[0]?.kind === 'mechanics', JSON.stringify(oldTicketKind));
+
+const noModule = await setModules(a, { has_mechanics: false, has_body_shop: false });
+check('a garage with no module is refused', noModule.status >= 400, `got ${noModule.status}`);
+
+const memberSetsModule = await rest(`garages?id=eq.${a.garage.id}`, a.token, {
+  method: 'PATCH',
+  headers: representation,
+  body: JSON.stringify({ has_body_shop: true }),
+});
+const afterMemberSet = await modulesOf(a);
+check(
+  'a signed-in user cannot turn on a module',
+  afterMemberSet?.has_body_shop === false,
+  `patch got ${memberSetsModule.status}`,
+);
+
+const bodyInMechanics = await makeKindTicket(a, 'body in a mechanics garage', 'body_shop');
+check(
+  'a mechanics garage cannot open a body-shop ticket',
+  bodyInMechanics.status >= 400 && !bodyInMechanics.row,
+  `got ${bodyInMechanics.status} ${bodyInMechanics.error ?? ''}`,
+);
+
+const unknownKind = await makeKindTicket(a, 'unknown kind', 'paint');
+check('an unknown kind is refused', unknownKind.status >= 400, `got ${unknownKind.status}`);
+
+const bodyShop = await makeTenant('Body shop', `iso-body-${stamp}@garage.test`);
+await setModules(bodyShop, { has_mechanics: false, has_body_shop: true });
+const both = await makeTenant('Garage and body shop', `iso-both-${stamp}@garage.test`);
+await setModules(both, { has_mechanics: true, has_body_shop: true });
+
+const bodyModules = await modulesOf(bodyShop);
+check(
+  'my_garages returns the modules of a body shop',
+  bodyModules?.has_mechanics === false && bodyModules?.has_body_shop === true,
+  JSON.stringify(bodyModules),
+);
+
+const bodyTicket = await makeKindTicket(bodyShop, 'body ticket', 'body_shop');
+check('a body shop can open a body-shop ticket', bodyTicket.row?.kind === 'body_shop', `got ${bodyTicket.status}`);
+
+const mechanicsInBody = await makeKindTicket(bodyShop, 'mechanics in a body shop', 'mechanics');
+check('a body shop cannot open a mechanics ticket', mechanicsInBody.status >= 400, `got ${mechanicsInBody.status}`);
+
+/* An app build from before the migration sends no kind. */
+const oldBuildInBody = await makeKindTicket(bodyShop, 'old build in a body shop');
+check(
+  'a ticket with no kind in a body shop is a body-shop ticket',
+  oldBuildInBody.row?.kind === 'body_shop',
+  `got ${oldBuildInBody.status} ${oldBuildInBody.row?.kind}`,
+);
+
+const oldBuildInBoth = await makeKindTicket(both, 'old build with both modules');
+check(
+  'a ticket with no kind in a business with both modules is a mechanics ticket',
+  oldBuildInBoth.row?.kind === 'mechanics',
+  `got ${oldBuildInBoth.status} ${oldBuildInBoth.row?.kind}`,
+);
+
+const bothBody = await makeKindTicket(both, 'body ticket with both modules', 'body_shop');
+const bothMechanics = await makeKindTicket(both, 'mechanics ticket with both modules', 'mechanics');
+check(
+  'a business with both modules opens tickets of both kinds',
+  bothBody.row?.kind === 'body_shop' && bothMechanics.row?.kind === 'mechanics',
+  `${bothBody.row?.kind}, ${bothMechanics.row?.kind}`,
+);
+
+const changeKind = await rest(`tickets?id=eq.${bothBody.row?.id}`, both.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ kind: 'mechanics' }),
+});
+const serviceChangeKind = await admin(`/rest/v1/tickets?id=eq.${bothBody.row?.id}`, {
+  method: 'PATCH',
+  body: JSON.stringify({ kind: 'mechanics' }),
+});
+const keptKind = await (await rest(`tickets?id=eq.${bothBody.row?.id}&select=kind`, both.token)).json();
+check(
+  'the kind of a ticket cannot change, also not by the service role',
+  changeKind.status >= 400 && serviceChangeKind.status >= 400 && keptKind?.[0]?.kind === 'body_shop',
+  `user got ${changeKind.status}, service got ${serviceChangeKind.status}`,
+);
+
+/* Turning a module off deletes nothing: the old tickets stay, and no new one opens. */
+await setModules(both, { has_mechanics: true, has_body_shop: false });
+const afterOff = await (await rest(`tickets?id=eq.${bothBody.row?.id}&select=kind,title`, both.token)).json();
+const editAfterOff = await rest(`tickets?id=eq.${bothBody.row?.id}`, both.token, {
+  method: 'PATCH',
+  body: JSON.stringify({ notes: 'still editable' }),
+});
+const newAfterOff = await makeKindTicket(both, 'body ticket after the module is off', 'body_shop');
+check(
+  'a module turned off keeps its old tickets readable and editable',
+  afterOff?.[0]?.kind === 'body_shop' && editAfterOff.status < 300,
+  `read ${JSON.stringify(afterOff)}, edit got ${editAfterOff.status}`,
+);
+check('a module turned off opens no new ticket of that kind', newAfterOff.status >= 400, `got ${newAfterOff.status}`);
+
 if (failures) {
   console.error(`\x1b[31m${failures} check(s) failed.\x1b[0m\n`);
   process.exit(1);

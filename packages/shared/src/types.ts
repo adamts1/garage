@@ -1,4 +1,5 @@
 import type { TicketWork } from './catalog';
+import type { TicketKind } from './ticketKind';
 
 /* Four columns, which is what a garage actually tracks: the car is here, the
    customer has to approve, the car is ready, the money is in.
@@ -46,6 +47,14 @@ export interface Ticket {
   flags: string[];
   blocked?: string;
   works?: TicketWork[];   // works + their parts, from the create form
+
+  /**
+   * Mechanics or body shop. The database sets it when the ticket is created,
+   * and it never changes after that. ticketToRow does not send it on a save.
+   * Undefined on a new ticket means that the database selects the kind from
+   * the modules of the business.
+   */
+  kind?: TicketKind;
 
   /* captured on creation, shown on the ticket page */
   phone?: string;

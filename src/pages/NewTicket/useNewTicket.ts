@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isConfigured } from '../../lib/supabase';
 import { useServerAnswer } from '../../lib/useServerAnswer';
+import { garageModules, onlyOpenableKind, type TicketKind } from '@garage/shared';
 
 /* How many customers one search brings back to pick the shortcut list from.
    More than the list shows, because one page is split three ways: by name or
@@ -151,6 +152,12 @@ export function useNewTicket({
   const formRef = useRef(form);
   useEffect(() => { formRef.current = form; }, [form]);
   const [works, setWorks] = useState<TicketWork[]>([]);
+  /**
+   * The kind of the new ticket. A business with one module has the kind from
+   * the start. A business with both modules has null here until the person
+   * selects a kind, and the page asks before it shows the form.
+   */
+  const [kind, setKind] = useState<TicketKind | null>((): TicketKind | null => onlyOpenableKind(garageModules()));
 
   /* Started means anything at all differs from a blank form — a search typed,
      a box ticked, a work added. Not "enough to save": a half-filled intake is
@@ -469,6 +476,7 @@ export function useNewTicket({
       k: key,
       st: 'todo',
       type: form.type,
+      ...(kind !== null && { kind }),
       epic: form.epic,
       prio: form.priority,
       pts: form.points,
@@ -514,7 +522,7 @@ export function useNewTicket({
     onDirtyChange?.(false);
     onDone();
     return true;
-  }, [appointmentId, canSave, form, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
+  }, [appointmentId, canSave, form, kind, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
 
   /** "Open another one" — the question is answered, save as asked. */
   const confirmOpenAnother = useCallback(() => {
@@ -538,5 +546,6 @@ export function useNewTicket({
     openTickets, askOpenTicket, setAskOpenTicket, confirmOpenAnother, goToOpenTicket,
     totals, canSave, missing, invalid, touch,
     conflict, idConflict, adoptConflict, adoptIdConflict, submit,
+    kind, setKind,
   };
 }
