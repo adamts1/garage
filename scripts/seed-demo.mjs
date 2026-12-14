@@ -92,7 +92,7 @@ console.log(`id      : ${G}\n`);
 
 /* ---------------- what is about to go ---------------- */
 
-const WIPE = ['supplier_expenses', 'suppliers', 'ticket_photos', 'work_items', 'works',
+const WIPE = ['appraiser_shares', 'appraisers', 'supplier_expenses', 'suppliers', 'ticket_photos', 'work_items', 'works',
   'vehicles', 'customers', 'work_def_items', 'work_defs', 'items'];
 
 /* Which tickets an invoice still points at. These survive the wipe and are

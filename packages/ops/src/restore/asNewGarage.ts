@@ -73,6 +73,7 @@ const UNIQUE_COLUMNS: readonly UniqueColumn[] = [
   { table: 'bookkeeping_exports', column: 'callback_token', kind: UniqueValueKind.Token },
   { table: 'bookkeeping_export_parts', column: 'callback_token', kind: UniqueValueKind.Token },
   { table: 'ticket_photos', column: 'share_code', kind: UniqueValueKind.ShareCode },
+  { table: 'appraiser_shares', column: 'code', kind: UniqueValueKind.ShareCode },
 ];
 
 /**

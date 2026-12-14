@@ -530,6 +530,7 @@ const rowToTicket = (r: any): Ticket => ({
   st: r.status,
   type: r.type,
   kind: ticketKindOf(r.kind),
+  appraiserId: r.appraiser_id ?? null,
   epic: r.epic,
   prio: r.priority,
   pts: r.points,

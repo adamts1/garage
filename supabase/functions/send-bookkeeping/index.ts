@@ -25,6 +25,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { zipSync } from 'https://esm.sh/fflate@0.8.2';
 import { BUCKET, exportPath } from '../_shared/bookkeepingFile.ts';
+import { DEFAULT_RESEND_API_URL, sendEmail, SendOutcome, type SendResult } from '../_shared/resend.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -39,7 +40,7 @@ const json = (body: unknown, status = 200) =>
 const FROM = Deno.env.get('BOOKKEEPING_EMAIL_FROM') ?? 'Garagiox <reports@garagiox.com>';
 
 /* Overridable only so a test can point it at a local stand-in. */
-const RESEND_API = Deno.env.get('RESEND_API_URL') ?? 'https://api.resend.com';
+const RESEND_API = Deno.env.get('RESEND_API_URL') ?? DEFAULT_RESEND_API_URL;
 
 /* A send that has been `sending` this long did not finish — the function died
    between asking Resend and writing down the answer. It is closed as an error
@@ -179,36 +180,31 @@ Deno.serve(async (req) => {
   <p style="color:#888;font-size:12px">נשלח ממערכת Garagiox</p>
   </div>`;
 
-      let res: Response;
-      try {
-        res = await fetch(`${RESEND_API}/emails`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            'Content-Type': 'application/json',
-            /* The send row's id: if this request is ever repeated, Resend sends
-               once. */
-            'Idempotency-Key': send.id,
-          },
-          body: JSON.stringify({
-            from: FROM,
-            to: [to],
-            ...(sender ? { cc: [sender], reply_to: sender } : {}),
-            subject,
-            html,
-            attachments: [{ filename: attachmentName, content: base64(zip) }],
-          }),
-          signal: AbortSignal.timeout(30_000),
-        });
-      } catch (e) {
-        /* A timeout or a dropped connection: Resend may or may not have sent it.
-           Said plainly rather than guessed. */
-        return fail(`no answer from the email service — it may or may not have been sent; check the accountant's inbox before sending again (${e instanceof Error ? e.message : String(e)})`);
-      }
+      /**
+       * The request itself is in _shared/resend.ts, which the appraiser email uses also.
+       * The id of the send row is the idempotency key: if this request is ever
+       * repeated, Resend sends once.
+       */
+      const result: SendResult = await sendEmail(
+        { apiUrl: RESEND_API, apiKey: resendKey },
+        {
+          from: FROM,
+          to: [to],
+          ...(sender ? { cc: [sender], replyTo: sender } : {}),
+          subject,
+          html,
+          attachments: [{ filename: attachmentName, content: base64(zip) }],
+          idempotencyKey: send.id,
+        },
+      );
 
-      const answer = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return fail(`the email service refused it: ${answer?.message ?? answer?.name ?? res.status}`);
+      /* A timeout or a dropped connection: Resend may or may not have sent it.
+         Said plainly rather than guessed. */
+      if (result.outcome === SendOutcome.NoAnswer) {
+        return fail(`no answer from the email service — it may or may not have been sent; check the accountant's inbox before sending again (${result.detail})`);
+      }
+      if (result.outcome === SendOutcome.Refused) {
+        return fail(`the email service refused it: ${result.detail}`);
       }
 
       /* 6. Done. */
@@ -217,7 +213,7 @@ Deno.serve(async (req) => {
          an email that did go. */
       const markSent = () => admin.from('bookkeeping_export_emails').update({
         status: 'sent',
-        provider_id: answer?.id ?? null,
+        provider_id: result.providerId,
         sent_at: new Date().toISOString(),
         error: null,
       }).eq('id', send.id);

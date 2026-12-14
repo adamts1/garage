@@ -1,9 +1,9 @@
-import { garageName, isGarageAdmin, signedInAs, type Worker } from '@garage/shared';
+import { garageModules, garageName, isGarageAdmin, signedInAs, type Worker } from '@garage/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  IconBoard, IconBox, IconCalendar, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
+  IconAppraiser, IconBoard, IconBox, IconCalendar, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
   IconPin, IconReports, IconSignOut, IconToolbox, IconWrench,
 } from '../icons';
 
@@ -17,6 +17,11 @@ export const NAV_ITEMS = [
   { key: 'nav.suppliers', path: '/suppliers', Icon: IconBox },
   { key: 'nav.customers', path: '/customers', Icon: IconCustomers },
   { key: 'nav.cars', path: '/cars', Icon: IconCar },
+  /**
+   * The appraisers are a part of the body-shop module.
+   * A mechanics garage does not see the link, and the page sends such a garage back to the board.
+   */
+  { key: 'nav.appraisers', path: '/appraisers', Icon: IconAppraiser, bodyShopOnly: true },
   /* The staff screen shows every colleague's email and is the only place a role
      is changed, so it is an admin's. The page redirects as well — hiding a link
      does nothing about an address somebody types. */
@@ -26,6 +31,18 @@ export const NAV_ITEMS = [
   { key: 'nav.reports', path: '/reports', Icon: IconReports },
   { key: 'nav.archive', path: '/archive', Icon: IconClock },
 ];
+
+/** An item with no condition shows for each person. */
+function isNavItemShown(item: { adminOnly?: boolean; bodyShopOnly?: boolean }): boolean {
+  if (item.adminOnly && !isGarageAdmin()) {
+    return false;
+  }
+  if (item.bodyShopOnly && !garageModules().hasBodyShop) {
+    return false;
+  }
+
+  return true;
+}
 
 /** A ticket lives under the board, so the board stays lit while one is open. */
 export const isNavActive = (path: string, pathname: string) =>
@@ -98,7 +115,7 @@ export default function Sidebar({
       </div>
 
       <nav className="nav-list">
-        {NAV_ITEMS.filter((item) => !item.adminOnly || isGarageAdmin()).map((item) => (
+        {NAV_ITEMS.filter(isNavItemShown).map((item) => (
           /* A real <a href>, not a button: middle-click and "open in new tab"
              work, and the browser shows where each item goes. */
           <Link

@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
-import { setSupabaseClient } from '@garage/shared';
+import { setPublicAppUrl, setSupabaseClient } from '@garage/shared';
 import App from './App';
 import AuthGate from './app/AuthGate';
 import { BusyOverlay } from './components/Busy';
@@ -33,6 +33,14 @@ window.addEventListener('vite:preloadError', (event) => {
 // @garage/shared has no client of its own — the browser build hands it this one.
 // Must run before any component calls into the data layer.
 setSupabaseClient(supabase, projectUrl);
+
+/**
+ * The appraiser link is on the address of this site. The Netlify function of
+ * the same site serves it, and that function asks the same database project as
+ * this build. VITE_PUBLIC_APP_URL is an override for a build that runs on
+ * another address than the public one.
+ */
+setPublicAppUrl((import.meta.env.VITE_PUBLIC_APP_URL ?? '').trim() || window.location.origin);
 
 /** Last resort: a white screen tells the user nothing and tells us nothing. */
 const Fallback = () => (

@@ -15,6 +15,7 @@ import SetupNotice from './app/SetupNotice';
    opened. They all used to ship in the one bundle the login screen waits on,
    though most sessions only ever see the board and a ticket. The board stays
    in the main bundle: it is the first paint for nearly everyone. */
+const AppraisersPage = lazy(() => import('./pages/Appraisers'));
 const ArchivePage = lazy(() => import('./pages/Archive').then((m) => ({ default: m.ArchivePage })));
 const CustomersPage = lazy(() => import('./pages/Customers').then((m) => ({ default: m.CustomersPage })));
 const CustomerPage = lazy(() => import('./pages/Customers').then((m) => ({ default: m.CustomerPage })));
@@ -227,6 +228,7 @@ export default function App() {
                 />
                 <Route path="/cars" element={<CarsPage tickets={tickets} />} />
                 <Route path="/cars/:id" element={<CarPage tickets={tickets} onOpenTicket={openTicket} />} />
+                <Route path="/appraisers" element={<AppraisersPage />} />
                 <Route path="/workers" element={<WorkersPage />} />
                 <Route path="/items" element={<ItemsPage />} />
                 <Route path="/works" element={<WorksPage />} />
