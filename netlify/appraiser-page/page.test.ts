@@ -94,6 +94,29 @@ describe('the page of a valid link', () => {
     expect(html).not.toMatch(/<script[^>]+src="https?:/);
   });
 
+  it('keeps a link to the ZIP on the page, for a browser that does not start the download by itself', () => {
+    expect(html).toContain("link.textContent = 'לחצו כאן לשמירת הקובץ'");
+  });
+
+  /**
+   * A page cannot select the folder of a download. On an iPhone each browser
+   * has its own place in the Files app, so the page says where the file is.
+   */
+  it('tells a person on an iPhone where the browser puts the file', () => {
+    expect(html).toContain('בכרום באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקייה Chrome.');
+    expect(html).toContain('באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקיית ״הורדות״.');
+  });
+
+  /**
+   * The script is text inside a template of the page file, where a backslash is lost.
+   * A script with a backslash reaches the browser broken, and the whole page script then stops.
+   */
+  it('holds a page script with no backslash', () => {
+    const script: string = html.slice(html.lastIndexOf('<script nonce='));
+
+    expect(script).not.toContain('\\');
+  });
+
   it('gives the script the address of new photo data and the name of the ZIP', () => {
     expect(html).toContain(`"photosUrl":"/a/${CODE}/photos.json"`);
     expect(html).toContain('"zipName":"12-345-67_2026-12-13"');

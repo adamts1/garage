@@ -321,6 +321,8 @@ body.locked{overflow:hidden}
 .zip{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;background:#3e5c76;color:#fff;border:0;border-radius:12px;padding:14px 16px;font:inherit;font-weight:700;cursor:pointer}
 .zip:disabled{opacity:.6;cursor:default}
 .status{min-height:24px;margin:8px 0 12px;text-align:center;color:#52708f;font-size:14px}
+.status a{color:#1d2d44;font-weight:700}
+.status small{display:block;font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px}
 .photo{display:block;padding:0;border:0;border-radius:10px;overflow:hidden;background:#d9d5c8;aspect-ratio:4/3;cursor:zoom-in}
 .photo img{display:block;width:100%;height:100%;object-fit:cover}
@@ -399,6 +401,10 @@ function viewerSlide(url: string, index: number): string {
  * The script of the page: the full-screen viewer and the ZIP download.
  * The viewer is a row of photos that the browser scrolls and snaps, thus a
  * swipe needs no code. The ZIP is built in the browser: the server does no ZIP work.
+ *
+ * A page cannot select the folder of a download. On an iPhone the file goes
+ * to the Files app, in a folder that depends on the browser, and a person
+ * does not find it. Thus the page tells the person where the file is.
  */
 const PAGE_SCRIPT = `
 (function () {
@@ -459,14 +465,45 @@ const PAGE_SCRIPT = `
   function fileName(index) {
     return data.zipName + '_' + String(index + 1).padStart(2, '0') + '.jpg';
   }
-  function saveFile(blob) {
+
+  /* An iPad says that it is a Mac. Only its touch screen tells the two apart. */
+  var isApplePhone = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  /* Where the browser puts a download on an iPhone. Chrome has a folder of
+     its own, and Safari uses the downloads folder. */
+  function savedWhere() {
+    var agent = navigator.userAgent;
+    if (!isApplePhone) { return ''; }
+    if (agent.indexOf('CriOS') !== -1) {
+      return 'בכרום באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקייה Chrome.';
+    }
+    /* Only Safari names its version in this way. The other browsers on an iPhone name themselves. */
+    if (agent.indexOf('Version/') !== -1 && agent.indexOf('Safari') !== -1) {
+      return 'באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקיית ״הורדות״.';
+    }
+    return 'באייפון הקובץ נשמר באפליקציית ״קבצים״.';
+  }
+
+  /* The address of the last ZIP. It lives while its link is on the page, and no longer. */
+  var zipAddress = '';
+  /* The browser gets the first try. Some browsers refuse a download that
+     starts seconds after the press. Thus the link stays for the person to press. */
+  function offerZip(blob) {
+    if (zipAddress !== '') { URL.revokeObjectURL(zipAddress); }
+    zipAddress = URL.createObjectURL(blob);
     var link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = zipAddress;
     link.download = data.zipName + '.zip';
-    document.body.appendChild(link);
+    link.textContent = 'לחצו כאן לשמירת הקובץ';
+    zipStatus.textContent = 'הקובץ מוכן. ההורדה לא התחילה? ';
+    zipStatus.appendChild(link);
+    var where = savedWhere();
+    if (where !== '') {
+      var hint = document.createElement('small');
+      hint.textContent = where;
+      zipStatus.appendChild(hint);
+    }
     link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
   }
   async function downloadZip() {
     if (typeof JSZip === 'undefined') {
@@ -484,8 +521,7 @@ const PAGE_SCRIPT = `
         zip.file(fileName(index), await photo.blob());
       }
       zipStatus.textContent = 'מכין את הקובץ…';
-      saveFile(await zip.generateAsync({ type: 'blob' }));
-      zipStatus.textContent = 'הקובץ מוכן.';
+      offerZip(await zip.generateAsync({ type: 'blob' }));
     } catch (error) {
       zipStatus.textContent = error && error.message === 'link'
         ? 'הקישור כבר אינו בתוקף.'
