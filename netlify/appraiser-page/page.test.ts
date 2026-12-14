@@ -94,23 +94,27 @@ describe('the page of a valid link', () => {
     expect(html).not.toMatch(/<script[^>]+src="https?:/);
   });
 
-  /**
-   * A download on an iPhone goes to the Files app, where a person does not find it.
-   * The page is the same for each device. Thus it comes as the page of a computer,
-   * and the script changes it on an iPhone.
-   */
-  it('comes with the ZIP as the main button, and with the second choice hidden', () => {
-    expect(html).toContain('<span id="zip-label">הורדת כל התמונות (ZIP)</span>');
-    expect(html).toContain('<p class="other" id="zip-other" hidden><button id="zip-second" type="button">הורדה כקובץ ZIP</button></p>');
-  });
-
-  it('holds the script that opens the share sheet with the photo files on an iPhone', () => {
-    expect(html).toContain('navigator.share({ files: readyFiles })');
-    expect(html).toContain("zipLabel.textContent = 'שמירת כל התמונות'");
-  });
-
   it('keeps a link to the ZIP on the page, for a browser that does not start the download by itself', () => {
     expect(html).toContain("link.textContent = 'לחצו כאן לשמירת הקובץ'");
+  });
+
+  /**
+   * A page cannot select the folder of a download. On an iPhone each browser
+   * has its own place in the Files app, so the page says where the file is.
+   */
+  it('tells a person on an iPhone where the browser puts the file', () => {
+    expect(html).toContain('בכרום באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקייה Chrome.');
+    expect(html).toContain('באייפון הקובץ נשמר באפליקציית ״קבצים״, בתיקיית ״הורדות״.');
+  });
+
+  /**
+   * The script is text inside a template of the page file, where a backslash is lost.
+   * A script with a backslash reaches the browser broken, and the whole page script then stops.
+   */
+  it('holds a page script with no backslash', () => {
+    const script: string = html.slice(html.lastIndexOf('<script nonce='));
+
+    expect(script).not.toContain('\\');
   });
 
   it('gives the script the address of new photo data and the name of the ZIP', () => {
