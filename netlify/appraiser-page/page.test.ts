@@ -94,6 +94,25 @@ describe('the page of a valid link', () => {
     expect(html).not.toMatch(/<script[^>]+src="https?:/);
   });
 
+  /**
+   * A download on an iPhone goes to the Files app, where a person does not find it.
+   * The page is the same for each device. Thus it comes as the page of a computer,
+   * and the script changes it on an iPhone.
+   */
+  it('comes with the ZIP as the main button, and with the second choice hidden', () => {
+    expect(html).toContain('<span id="zip-label">הורדת כל התמונות (ZIP)</span>');
+    expect(html).toContain('<p class="other" id="zip-other" hidden><button id="zip-second" type="button">הורדה כקובץ ZIP</button></p>');
+  });
+
+  it('holds the script that opens the share sheet with the photo files on an iPhone', () => {
+    expect(html).toContain('navigator.share({ files: readyFiles })');
+    expect(html).toContain("zipLabel.textContent = 'שמירת כל התמונות'");
+  });
+
+  it('keeps a link to the ZIP on the page, for a browser that does not start the download by itself', () => {
+    expect(html).toContain("link.textContent = 'לחצו כאן לשמירת הקובץ'");
+  });
+
   it('gives the script the address of new photo data and the name of the ZIP', () => {
     expect(html).toContain(`"photosUrl":"/a/${CODE}/photos.json"`);
     expect(html).toContain('"zipName":"12-345-67_2026-12-13"');

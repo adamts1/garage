@@ -321,6 +321,11 @@ body.locked{overflow:hidden}
 .zip{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;background:#3e5c76;color:#fff;border:0;border-radius:12px;padding:14px 16px;font:inherit;font-weight:700;cursor:pointer}
 .zip:disabled{opacity:.6;cursor:default}
 .status{min-height:24px;margin:8px 0 12px;text-align:center;color:#52708f;font-size:14px}
+.status a{color:#1d2d44;font-weight:700}
+.status small{display:block;font-size:13px}
+.other{margin:0 0 12px;text-align:center}
+.other button{background:none;border:0;padding:8px;color:#3e5c76;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+.other button:disabled{opacity:.6;cursor:default}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px}
 .photo{display:block;padding:0;border:0;border-radius:10px;overflow:hidden;background:#d9d5c8;aspect-ratio:4/3;cursor:zoom-in}
 .photo img{display:block;width:100%;height:100%;object-fit:cover}
@@ -396,9 +401,17 @@ function viewerSlide(url: string, index: number): string {
 }
 
 /**
- * The script of the page: the full-screen viewer and the ZIP download.
+ * The script of the page: the full-screen viewer and the two ways to get all the photos.
  * The viewer is a row of photos that the browser scrolls and snaps, thus a
- * swipe needs no code. The ZIP is built in the browser: the server does no ZIP work.
+ * swipe needs no code.
+ *
+ * On a computer the button downloads one ZIP. The ZIP is built in the browser:
+ * the server does no ZIP work.
+ *
+ * On an iPhone or an iPad a download goes to the Files app, in a folder that
+ * depends on the browser, and a person does not find it. Thus the button
+ * opens the share sheet of the phone with the photo files. The sheet saves
+ * them to the Photos app, or sends them on. The ZIP stays as the second choice.
  */
 const PAGE_SCRIPT = `
 (function () {
@@ -407,7 +420,10 @@ const PAGE_SCRIPT = `
   var track = document.getElementById('viewer-track');
   var count = document.getElementById('viewer-count');
   var zipButton = document.getElementById('zip');
+  var zipLabel = document.getElementById('zip-label');
   var zipStatus = document.getElementById('zip-status');
+  var zipOther = document.getElementById('zip-other');
+  var zipSecond = document.getElementById('zip-second');
 
   function shownIndex() {
     return Math.round(track.scrollLeft / track.clientWidth);
@@ -459,43 +475,122 @@ const PAGE_SCRIPT = `
   function fileName(index) {
     return data.zipName + '_' + String(index + 1).padStart(2, '0') + '.jpg';
   }
-  function saveFile(blob) {
+  function setBusy(isBusy) {
+    zipButton.disabled = isBusy;
+    zipSecond.disabled = isBusy;
+  }
+  function failureText(error) {
+    return error && error.message === 'link' ? 'הקישור כבר אינו בתוקף.' : 'ההורדה נכשלה. נסו שוב.';
+  }
+  async function photoBlobs() {
+    var urls = await freshPhotoUrls();
+    var blobs = [];
+    for (var index = 0; index < urls.length; index += 1) {
+      zipStatus.textContent = 'מוריד תמונה ' + (index + 1) + ' מתוך ' + urls.length + '…';
+      var photo = await fetch(urls[index]);
+      if (!photo.ok) { throw new Error('photo'); }
+      blobs.push(await photo.blob());
+    }
+    return blobs;
+  }
+
+  /* An iPad says that it is a Mac. Only its touch screen tells the two apart. */
+  var isApplePhone = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function canShareFiles() {
+    try {
+      return typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+        && navigator.canShare({ files: [new File([''], 'photo.jpg', { type: 'image/jpeg' })] });
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /* The address of the last ZIP. It lives while its link is on the page, and no longer. */
+  var zipAddress = '';
+  /* The browser gets the first try. Some browsers refuse a download that
+     starts seconds after the press. Thus the link stays for the person to press. */
+  function offerZip(blob) {
+    if (zipAddress !== '') { URL.revokeObjectURL(zipAddress); }
+    zipAddress = URL.createObjectURL(blob);
     var link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = zipAddress;
     link.download = data.zipName + '.zip';
-    document.body.appendChild(link);
+    link.textContent = 'לחצו כאן לשמירת הקובץ';
+    zipStatus.textContent = 'הקובץ מוכן. ההורדה לא התחילה? ';
+    zipStatus.appendChild(link);
+    if (isApplePhone) {
+      var hint = document.createElement('small');
+      hint.textContent = 'באייפון הקובץ נשמר באפליקציית ״קבצים״.';
+      zipStatus.appendChild(hint);
+    }
     link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
   }
   async function downloadZip() {
     if (typeof JSZip === 'undefined') {
       zipStatus.textContent = 'ההורדה לא זמינה כרגע. אפשר לשמור כל תמונה בנפרד.';
       return;
     }
-    zipButton.disabled = true;
+    setBusy(true);
     try {
-      var urls = await freshPhotoUrls();
+      var blobs = await photoBlobs();
       var zip = new JSZip();
-      for (var index = 0; index < urls.length; index += 1) {
-        zipStatus.textContent = 'מוריד תמונה ' + (index + 1) + ' מתוך ' + urls.length + '…';
-        var photo = await fetch(urls[index]);
-        if (!photo.ok) { throw new Error('photo'); }
-        zip.file(fileName(index), await photo.blob());
-      }
+      blobs.forEach(function (blob, index) { zip.file(fileName(index), blob); });
       zipStatus.textContent = 'מכין את הקובץ…';
-      saveFile(await zip.generateAsync({ type: 'blob' }));
-      zipStatus.textContent = 'הקובץ מוכן.';
+      offerZip(await zip.generateAsync({ type: 'blob' }));
     } catch (error) {
-      zipStatus.textContent = error && error.message === 'link'
-        ? 'הקישור כבר אינו בתוקף.'
-        : 'ההורדה נכשלה. נסו שוב.';
+      zipStatus.textContent = failureText(error);
     } finally {
-      zipButton.disabled = false;
+      setBusy(false);
     }
   }
+
+  /* The photo files that wait for the share sheet, and when they were read.
+     The link is live, thus files that are some minutes old are read again. */
+  var readyFiles = null;
+  var readyAt = 0;
+  var READY_FOR_MS = 5 * 60 * 1000;
+  async function sharePhotos() {
+    setBusy(true);
+    try {
+      /* With files that are ready there is no wait before the share call.
+         The phone opens the sheet only in the same step as a press. */
+      if (readyFiles === null || Date.now() - readyAt > READY_FOR_MS) {
+        readyFiles = null;
+        var blobs = await photoBlobs();
+        readyFiles = blobs.map(function (blob, index) {
+          return new File([blob], fileName(index), { type: 'image/jpeg' });
+        });
+        readyAt = Date.now();
+      }
+      await navigator.share({ files: readyFiles });
+      readyFiles = null;
+      zipStatus.textContent = '';
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        /* The person closed the sheet. The files stay ready for the next press. */
+        zipStatus.textContent = '';
+      } else if (error && error.name === 'NotAllowedError' && readyFiles !== null) {
+        /* The photos took longer to read than the phone waits after a press. */
+        zipLabel.textContent = 'שמירת התמונות';
+        zipStatus.textContent = 'התמונות מוכנות. לחצו שוב על הכפתור כדי לשמור אותן.';
+      } else {
+        readyFiles = null;
+        zipStatus.textContent = failureText(error);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (zipButton) {
-    zipButton.addEventListener('click', downloadZip);
+    var sharesPhotos = isApplePhone && canShareFiles();
+    if (sharesPhotos) {
+      zipLabel.textContent = 'שמירת כל התמונות';
+      zipOther.hidden = false;
+    }
+    zipButton.addEventListener('click', sharesPhotos ? sharePhotos : downloadZip);
+    zipSecond.addEventListener('click', downloadZip);
   }
 })();
 `;
@@ -556,8 +651,13 @@ function photosPart(share: OpenPageShare): string {
     return '<p class="note">אין כרגע תמונות נזק בכרטיס.</p>';
   }
 
-  return `<button class="zip" id="zip" type="button">${DOWNLOAD_ICON}<span>הורדת כל התמונות (ZIP)</span></button>
+  /**
+   * The page comes with the ZIP button, which is right for a computer.
+   * On an iPhone the script changes the label, and shows the ZIP as the second choice.
+   */
+  return `<button class="zip" id="zip" type="button">${DOWNLOAD_ICON}<span id="zip-label">הורדת כל התמונות (ZIP)</span></button>
 <p class="status" id="zip-status" role="status" aria-live="polite"></p>
+<p class="other" id="zip-other" hidden><button id="zip-second" type="button">הורדה כקובץ ZIP</button></p>
 <section class="grid" aria-label="תמונות נזק">${share.photoUrls.map(gridPhoto).join('')}</section>`;
 }
 
