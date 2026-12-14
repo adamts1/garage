@@ -15,10 +15,14 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
+  applyRegistryFill,
   customerHoldingIdNumber,
   customersWithPhone,
+  dropRegistryFill,
+  findRegistryFill,
   getCustomer,
   idNumberConflict,
+  isRegistryFillOf,
   isUsablePhone,
   money,
   openTicketsFor,
@@ -30,7 +34,15 @@ import {
   ticketsBilled,
   worksSummary,
 } from '@garage/shared';
-import type { Customer, CustomerWithVehicles, PlateOwner, Ticket, TicketWork, Vehicle } from '@garage/shared';
+import type {
+  Customer,
+  CustomerWithVehicles,
+  PlateOwner,
+  RegistryFill,
+  Ticket,
+  TicketWork,
+  Vehicle,
+} from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
@@ -85,6 +97,8 @@ export default function TicketCreate({
   const [search, setSearch] = useState('');
   const [vehicleChoices, setVehicleChoices] = useState<Vehicle[]>([]);
   const [ownerChoices, setOwnerChoices] = useState<PlateOwner[]>([]);
+  /** The car details that the public vehicle registry put into the form, and their plate. */
+  const [registryFill, setRegistryFill] = useState<RegistryFill | null>(null);
   /** The form as last rendered, for the plate answer that arrives later. */
   const formRef = useRef(form);
   useEffect(() => { formRef.current = form; }, [form]);
@@ -158,6 +172,41 @@ export default function TicketCreate({
     pickVehicle(v);
   };
 
+  /**
+   * The registry step. It runs after the answer about the garage's own cars,
+   * because the garage's own description of a car wins. The registry gives
+   * values only for the details that are still empty after that.
+   * Same rule as the web form.
+   */
+  const fillFromRegistry = async (typed: string, knownCars: readonly Vehicle[]): Promise<void> => {
+    const readForm = (): TicketForm => fillFromKnownPlate(formRef.current, knownCars);
+    const fill: RegistryFill | null = await findRegistryFill(typed, readForm);
+    if (fill === null) {
+      return;
+    }
+
+    setForm((prev: TicketForm): TicketForm => applyRegistryFill(prev, fill));
+    setRegistryFill(fill);
+  };
+
+  /**
+   * If the plate changed, the registry values on the form describe another car.
+   * Thus we remove them before we ask about the new plate.
+   */
+  const dropEarlierRegistryFill = (typed: string): void => {
+    if (registryFill === null || isRegistryFillOf(registryFill, typed)) {
+      return;
+    }
+
+    /**
+     * The steps after this one read the form before the next render.
+     * Thus the copy in the ref gets the change now.
+     */
+    formRef.current = dropRegistryFill(formRef.current, registryFill);
+    setForm((prev: TicketForm): TicketForm => dropRegistryFill(prev, registryFill));
+    setRegistryFill(null);
+  };
+
   /* A known plate fills the car's blanks — and, while the customer half is
      still blank, the car's customer too (2026-11-18): one is filled in,
      several are offered. A customer already typed is left alone. Same rule as
@@ -166,16 +215,20 @@ export default function TicketCreate({
     setOwnerChoices([]);
     const typed = form.licensePlate;
     if (!typed.trim()) return;
-    ownersOfPlate(typed)
-      .then((owners) => {
+    dropEarlierRegistryFill(typed);
+    void ownersOfPlate(typed)
+      .then((owners): Vehicle[] => {
+        const knownCars: Vehicle[] = owners.map((o) => o.vehicle);
         const now = formRef.current;
-        if (!owners.length || now.licensePlate !== typed) return;
-        setForm((prev) => fillFromKnownPlate(prev, owners.map((o) => o.vehicle)));
-        if (!isCustomerBlank(now)) return;
+        if (!owners.length || now.licensePlate !== typed) return knownCars;
+        setForm((prev) => fillFromKnownPlate(prev, knownCars));
+        if (!isCustomerBlank(now)) return knownCars;
         if (owners.length === 1) fillCustomer(owners[0].customer);
         else setOwnerChoices(owners);
+        return knownCars;
       })
-      .catch(() => {});
+      .catch((): Vehicle[] => [])
+      .then((knownCars: Vehicle[]): Promise<void> => fillFromRegistry(typed, knownCars));
   };
 
   /**
@@ -326,6 +379,7 @@ export default function TicketCreate({
           form={form}
           onSet={set}
           onPlateDone={fillKnownPlate}
+          isFromRegistry={isRegistryFillOf(registryFill, form.licensePlate)}
           ownerChoices={ownerChoices}
           onPickOwner={(o) => fillCustomer(o.customer)}
           openTicketKey={openTickets[0]?.k ?? null}

@@ -16,6 +16,7 @@ export function VehicleSection({
   form,
   onSet,
   onPlateDone,
+  isFromRegistry = false,
   ownerChoices = [],
   onPickOwner,
   openTicketKey,
@@ -25,6 +26,8 @@ export function VehicleSection({
   onSet: <K extends keyof TicketForm>(key: K, value: TicketForm[K]) => void;
   /** The plate field was left — a plate already on file fills the car's blanks. */
   onPlateDone: () => void;
+  /** The public vehicle registry filled a car detail for this plate. */
+  isFromRegistry?: boolean;
   /** A known plate several customers share, typed with the customer still
    *  blank — they choose who brought it in. */
   ownerChoices?: PlateOwner[];
@@ -48,6 +51,10 @@ export function VehicleSection({
           onEndEditing={onPlateDone}
         />
       </Field>
+
+      {isFromRegistry && (
+        <Text style={[s.dim, { fontSize: 11, ...rtl }]}>{t('create.foundInRegistry')}</Text>
+      )}
 
       {ownerChoices.length > 0 && (
         <View style={{ gap: 8 }}>
