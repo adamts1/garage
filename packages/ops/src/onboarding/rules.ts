@@ -8,7 +8,7 @@
  * locale file; the server sends the codes back unchanged.
  */
 
-import type { EnvId, Letterhead, OnboardingInput, ValidationErrors } from '../types.ts';
+import type { EnvId, GarageModules, Letterhead, OnboardingInput, ValidationErrors } from '../types.ts';
 
 /** Pelecard's public test terminal: approves cards, moves no money. */
 export const PELECARD_TEST_TERMINAL = '0882577012';
@@ -43,6 +43,27 @@ export function letterheadColumns(letterhead: Partial<Letterhead>): Record<strin
   return out;
 }
 
+/**
+ * The modules that the database gives to a garage when the insert names none.
+ * These are also the modules of every garage from before the modules existed.
+ */
+export const DEFAULT_MODULES: GarageModules = { hasMechanics: true, hasBodyShop: false };
+
+/** A business with no module can open no ticket. The database refuses it also. */
+export function hasAnyModule(modules: GarageModules): boolean {
+  return modules.hasMechanics || modules.hasBodyShop;
+}
+
+export function isDefaultModules(modules: GarageModules): boolean {
+  return modules.hasMechanics === DEFAULT_MODULES.hasMechanics
+    && modules.hasBodyShop === DEFAULT_MODULES.hasBodyShop;
+}
+
+/** The modules as columns on `garages`. */
+export function moduleColumns(modules: GarageModules): Record<string, boolean> {
+  return { has_mechanics: modules.hasMechanics, has_body_shop: modules.hasBodyShop };
+}
+
 export const normalizeEmail = (email: string): string => email.trim().toLowerCase();
 
 export type ErrorCode =
@@ -56,7 +77,8 @@ export type ErrorCode =
   | 'realTerminalNotConfirmed'
   | 'passwordTooShort'
   | 'needsInvoicing'
-  | 'activeNeedsProvider';
+  | 'activeNeedsProvider'
+  | 'needsModule';
 
 const set = (errors: ValidationErrors, path: string, code: ErrorCode) => {
   if (!errors[path]) errors[path] = code;
@@ -83,6 +105,9 @@ export function validateOnboarding(input: OnboardingInput): ValidationErrors {
   if (input.confirmEnv.trim() !== input.env) set(errors, 'confirmEnv', 'confirmEnv');
 
   if (!input.garage.name.trim()) set(errors, 'garage.name', 'required');
+  if (!hasAnyModule(input.garage.modules)) {
+    set(errors, 'garage.modules', 'needsModule');
+  }
 
   if (!input.admin.email.trim()) set(errors, 'admin.email', 'required');
   else if (!EMAIL_RE.test(normalizeEmail(input.admin.email))) set(errors, 'admin.email', 'email');

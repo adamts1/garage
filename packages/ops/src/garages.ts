@@ -16,6 +16,7 @@ import { serviceClient } from './environments.ts';
 import type {
   BookkeepingSoftware,
   EnvId,
+  GarageModules,
   GarageOverview,
   GaragesReport,
   InvoiceDocType,
@@ -49,6 +50,18 @@ export async function allUsers(db: SupabaseClient): Promise<User[]> {
 const str = (v: unknown): string | null => (v == null ? null : String(v));
 /** undefined stays undefined: "this environment has no such column". */
 const optStr = (v: unknown): string | null | undefined => (v === undefined ? undefined : str(v));
+
+/**
+ * The modules of one garage row.
+ * An environment from before the modules has no such columns, and the result is null.
+ */
+function readModules(garage: Row): GarageModules | null {
+  if (typeof garage.has_mechanics !== 'boolean' || typeof garage.has_body_shop !== 'boolean') {
+    return null;
+  }
+
+  return { hasMechanics: garage.has_mechanics, hasBodyShop: garage.has_body_shop };
+}
 
 const RECENT_TICKETS_DAYS = 7;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -120,6 +133,7 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
         id: String(g.id),
         name: String(g.name),
         createdAt: String(g.created_at),
+        modules: readModules(g),
         letterhead: {
           printName: str(g.print_name), motto: str(g.motto), services: str(g.services), address: str(g.address),
           phone: str(g.phone), fax: str(g.fax), licenseNo: str(g.license_no), taxId: str(g.tax_id),

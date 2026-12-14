@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // The module reaches lib/supabase, which builds a client against window on import.
-import type { Customer, Vehicle } from '@garage/shared';
+import {
+  setCurrentGarage, TicketKind, type Customer, type GarageModules, type Ticket, type Vehicle,
+} from '@garage/shared';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyForm, missingRequired, useNewTicket, type TicketForm } from './useNewTicket';
@@ -487,6 +489,94 @@ describe('a ticket opened from an appointment', () => {
 
     const update = setTickets.mock.calls[0][0] as (previous: import('@garage/shared').Ticket[]) => import('@garage/shared').Ticket[];
     expect('appointmentId' in update([])[0]).toBe(false);
+  });
+});
+
+describe('the kind of a new ticket', () => {
+  type TicketsUpdate = (previous: Ticket[]) => Ticket[];
+
+  /** The hook reads the modules from the signed-in business, so each test signs one in. */
+  const signInBusiness = (modules: GarageModules): void => {
+    setCurrentGarage({
+      id: 'g1',
+      name: 'מוסך הבדיקה',
+      role: 'admin',
+      modules,
+    });
+  };
+
+  const fillRequired = (set: (key: keyof TicketForm, value: never) => void): void => {
+    for (const [key, value] of Object.entries(complete)) {
+      set(key as keyof TicketForm, value as never);
+    }
+  };
+
+  afterEach(() => {
+    setCurrentGarage(null);
+  });
+
+  it('asks nothing in a business with mechanics only', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: false });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBe(TicketKind.Mechanics);
+  });
+
+  it('asks nothing in a business with a body shop only', () => {
+    signInBusiness({ hasMechanics: false, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('has no kind in a business with both modules until a person selects one', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBeNull();
+
+    act(() => { result.current.setKind(TicketKind.BodyShop); });
+    expect(result.current.kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('saves the selected kind on the ticket', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillRequired(result.current.set);
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('keeps the typed values when the person goes back to the question', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      result.current.set('licensePlate', '12-345-67');
+    });
+    act(() => { result.current.setKind(null); });
+    act(() => { result.current.setKind(TicketKind.BodyShop); });
+
+    expect(result.current.form.licensePlate).toBe('12-345-67');
+  });
+
+  it('saves a mechanics ticket when no business is signed in', () => {
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => { fillRequired(result.current.set); });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].kind).toBe(TicketKind.Mechanics);
   });
 });
 

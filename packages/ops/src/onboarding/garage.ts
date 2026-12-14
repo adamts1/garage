@@ -18,13 +18,37 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../cli.ts';
 import { allUsers } from '../garages.ts';
-import type { Letterhead, MemberRole } from '../types.ts';
-import { letterheadColumns, normalizeEmail } from './rules.ts';
+import type { GarageModules, Letterhead, MemberRole } from '../types.ts';
+import {
+  DEFAULT_MODULES, hasAnyModule, isDefaultModules, letterheadColumns, moduleColumns, normalizeEmail,
+} from './rules.ts';
 
-export async function createGarage(db: SupabaseClient, name: string, letterhead: Partial<Letterhead> = {}): Promise<string> {
+/**
+ * The environments are not on the same migration at each moment.
+ * An insert that names the module columns fails where they do not exist yet.
+ * Thus a garage with the default modules names no module column, and the database gives the default.
+ */
+function newGarageModuleColumns(modules: GarageModules): Record<string, boolean> {
+  if (isDefaultModules(modules)) {
+    return {};
+  }
+
+  return moduleColumns(modules);
+}
+
+export async function createGarage(
+  db: SupabaseClient,
+  name: string,
+  letterhead: Partial<Letterhead> = {},
+  modules: GarageModules = DEFAULT_MODULES,
+): Promise<string> {
+  if (!hasAnyModule(modules)) {
+    throw new Error('A garage needs at least one module.');
+  }
+
   const { data, error } = await db
     .from('garages')
-    .insert({ name: name.trim(), ...letterheadColumns(letterhead) })
+    .insert({ name: name.trim(), ...letterheadColumns(letterhead), ...newGarageModuleColumns(modules) })
     .select('id')
     .single();
   if (error) throw new Error(`Could not create the garage: ${error.message}`);
@@ -36,6 +60,45 @@ export async function findGarage(db: SupabaseClient, garageId: string): Promise<
   if (error) throw new Error(`Could not look up the garage: ${error.message}`);
   if (!data) throw new Error(`No garage with id ${garageId}`);
   return { id: String(data.id), name: String(data.name) };
+}
+
+/**
+ * Sets the modules of a garage. Only the operator does this: the app has no editor for them.
+ * A module that goes off deletes no data. The tickets of that kind stay readable,
+ * and the database refuses a new ticket of that kind.
+ * The function reads the row back after the write, as each write here does.
+ */
+export async function setGarageModules(
+  db: SupabaseClient,
+  garageId: string,
+  modules: GarageModules,
+): Promise<GarageModules> {
+  if (!hasAnyModule(modules)) {
+    throw new Error('A garage needs at least one module.');
+  }
+
+  const { data: after, error } = await db
+    .from('garages')
+    .update(moduleColumns(modules))
+    .eq('id', garageId)
+    .select('has_mechanics, has_body_shop')
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Could not write the modules: ${error.message}`);
+  }
+  if (!after) {
+    throw new Error(`No garage with id ${garageId}`);
+  }
+
+  const written: GarageModules = {
+    hasMechanics: after.has_mechanics === true,
+    hasBodyShop: after.has_body_shop === true,
+  };
+  if (written.hasMechanics !== modules.hasMechanics || written.hasBodyShop !== modules.hasBodyShop) {
+    throw new Error('Written, but the modules that came back are different.');
+  }
+
+  return written;
 }
 
 /** Writes only the fields given. Returns the columns written. */

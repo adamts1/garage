@@ -11,6 +11,7 @@ import { goTo } from '../../lib/nav';
 import { GarageDetails } from './GarageDetails';
 import styles from './GaragesPage.module.css';
 import { InvoicingSwitch } from './InvoicingSwitch';
+import { ModulePills } from './ModulesControl';
 import { ServicePill } from './ServicePill';
 import {
   bookkeepingStatus, garageIssues, invoicingStatus, isAutomatedTestGarage, lastActivity, matchesQuery, paymentsStatus,
@@ -85,6 +86,11 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
           </div>
         );
       },
+    },
+    {
+      key: 'modules',
+      header: 'console.modules.column',
+      render: (garage) => <ModulePills modules={garage.modules} />,
     },
     {
       key: 'admin',

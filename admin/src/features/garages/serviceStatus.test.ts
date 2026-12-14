@@ -6,6 +6,7 @@ import {
 
 const garage = (over: Partial<GarageOverview> = {}): GarageOverview => ({
   id: 'g', name: 'G', createdAt: '2026-11-01',
+  modules: { hasMechanics: true, hasBodyShop: false },
   letterhead: { printName: null, motto: null, services: null, address: null, phone: null, fax: null, licenseNo: null, taxId: null },
   members: [], invoicing: null, bookkeeping: null, payments: null, ticketsOpenedLast7Days: 0,
   ...over,

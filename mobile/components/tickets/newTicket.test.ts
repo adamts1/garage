@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ticket, TicketWork, Vehicle } from '@garage/shared';
+import { TicketKind, type Ticket, type TicketWork, type Vehicle } from '@garage/shared';
 import { buildNewTicket, EMPTY_FORM, fillFromKnownPlate, isCustomerBlank, isDirty, missingFields, type TicketForm } from './newTicket';
 
 const form = (over: Partial<TicketForm> = {}): TicketForm => ({
@@ -83,6 +83,17 @@ describe('buildNewTicket', () => {
   /* 'dk' — a mechanic hardcoded in an older shared/types.ts — used to be the
      default here, and in a garage with no workers the assignee foreign key
      rejected the insert outright. Unassigned is a real state. */
+  it('carries the kind that the person selected', () => {
+    const ticket = buildNewTicket({ form: form(), works: [], existing, now, kind: TicketKind.BodyShop });
+
+    expect(ticket.kind).toBe(TicketKind.BodyShop);
+  });
+
+  /** With no kind on the ticket, the database gives the kind of the business. */
+  it('sends no kind when the screen gives none', () => {
+    expect('kind' in buildNewTicket({ form: form(), works: [], existing, now })).toBe(false);
+  });
+
   it('leaves the ticket unassigned', () => {
     expect(buildNewTicket({ form: form(), works: [], existing, now }).who).toBeNull();
   });
