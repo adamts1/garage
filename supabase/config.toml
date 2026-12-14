@@ -386,6 +386,13 @@ allow_dynamic_registration = false
 [functions.photo]
 verify_jwt = false
 
+# The second function with no session: an appraiser opens a link from a body
+# shop and has no account. It gives the data of the public appraiser page, and
+# the code in the path is its whole permission. See
+# supabase/functions/appraiser/index.ts.
+[functions.appraiser]
+verify_jwt = false
+
 # The accounting provider calling back with a finished export. It holds no
 # session of ours, so the secret in the path is the whole authorisation — see
 # the function's own header.

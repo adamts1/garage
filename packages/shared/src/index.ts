@@ -22,7 +22,14 @@
 
 export * from './types';
 export * from './identity';
+export * from './ticketKind';
+export * from './ticketRequired';
+export * from './photoRules';
+export * from './appraisers';
+export * from './appraiserMessage';
+export * from './appraisersDb';
 export * from './vehicleCatalog';
+export * from './plateRegistry';
 export * from './catalog';
 export * from './money';
 export * from './intake';

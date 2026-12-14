@@ -13,8 +13,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { setSupabaseClient } from './client';
 import {
-  garageName, getCurrentGarage, resolveAuth, setCurrentGarage, signedInAs, SIGNED_OUT,
+  garageModules, garageName, getCurrentGarage, resolveAuth, setCurrentGarage, signedInAs, SIGNED_OUT,
 } from './auth';
+import { MECHANICS_ONLY } from './ticketKind';
 import type { Worker } from './types';
 
 type RpcResult = { data: unknown; error: unknown };
@@ -56,7 +57,7 @@ describe('resolveAuth', () => {
 
     const auth = await resolveAuth(session);
     expect(auth.status).toBe('in');
-    expect(auth.garages).toEqual([{ id: 'g1', name: 'מוסך ראשי', role: 'admin' }]);
+    expect(auth.garages).toEqual([{ id: 'g1', name: 'מוסך ראשי', role: 'admin', modules: MECHANICS_ONLY }]);
     expect(auth.error).toBeNull();
   });
 
@@ -177,7 +178,7 @@ describe('the current garage name', () => {
     stubClient({ data: [{ garage_id: 'g1', garage_name: 'מוסך הרצל', role: 'admin' }], error: null });
 
     await resolveAuth(session);
-    expect(getCurrentGarage()).toEqual({ id: 'g1', name: 'מוסך הרצל', role: 'admin' });
+    expect(getCurrentGarage()).toEqual({ id: 'g1', name: 'מוסך הרצל', role: 'admin', modules: MECHANICS_ONLY });
     expect(garageName()).toBe('מוסך הרצל');
   });
 
@@ -217,5 +218,37 @@ describe('the current garage name', () => {
 
     await resolveAuth(session);
     expect(garageName()).toBe('מוסך א');
+  });
+});
+
+/**
+ * The modules decide which kinds of ticket a business can open.
+ * A wrong answer here shows a body-shop form to a mechanics garage, or hides it from a body shop.
+ */
+describe('the modules of the signed-in business', () => {
+  beforeEach(() => {
+    stubClient({ data: [], error: null });
+    setCurrentGarage(null);
+  });
+
+  it('is mechanics only for a database from before the modules existed', async () => {
+    stubClient({ data: [{ garage_id: 'g1', garage_name: 'מוסך הרצל', role: 'admin' }], error: null });
+
+    await resolveAuth(session);
+    expect(garageModules()).toEqual({ hasMechanics: true, hasBodyShop: false });
+  });
+
+  it('reads the modules that the database returns', async () => {
+    stubClient({
+      data: [{ garage_id: 'g1', garage_name: 'פחחות הצפון', role: 'admin', has_mechanics: false, has_body_shop: true }],
+      error: null,
+    });
+
+    await resolveAuth(session);
+    expect(garageModules()).toEqual({ hasMechanics: false, hasBodyShop: true });
+  });
+
+  it('is mechanics only when nobody is signed in', () => {
+    expect(garageModules()).toEqual(MECHANICS_ONLY);
   });
 });

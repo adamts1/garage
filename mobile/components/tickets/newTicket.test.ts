@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Ticket, TicketWork, Vehicle } from '@garage/shared';
-import { buildNewTicket, EMPTY_FORM, fillFromKnownPlate, isCustomerBlank, isDirty, missingFields, type TicketForm } from './newTicket';
+import { TicketKind, type Ticket, type TicketWork, type Vehicle } from '@garage/shared';
+import { buildNewTicket, EMPTY_FORM, fillFromKnownPlate, isCustomerBlank, isDirty, type TicketForm } from './newTicket';
 
 const form = (over: Partial<TicketForm> = {}): TicketForm => ({
   ...EMPTY_FORM,
@@ -19,33 +19,6 @@ const work = (name: string, labor = 100): TicketWork => ({
   name,
   labor,
   items: [],
-});
-
-describe('missingFields', () => {
-  it('passes a fully filled form', () => {
-    expect(missingFields(form())).toEqual([]);
-  });
-
-  it('names every field that is still blank', () => {
-    expect(missingFields(EMPTY_FORM)).toEqual([
-      'customerName',
-      'customerPhone',
-      'licensePlate',
-      'manufacturer',
-      'km',
-      'keyReceived',
-    ]);
-  });
-
-  /* Not merely "non-empty": create_ticket resolves the customer by this number,
-     so a keystroke saved as a phone opens a new customer record every visit. */
-  it('rejects a phone too short to call back', () => {
-    expect(missingFields(form({ customerPhone: '05' }))).toEqual(['customerPhone']);
-  });
-
-  it('treats whitespace as blank', () => {
-    expect(missingFields(form({ customerName: '   ' }))).toEqual(['customerName']);
-  });
 });
 
 describe('isDirty', () => {
@@ -83,6 +56,28 @@ describe('buildNewTicket', () => {
   /* 'dk' — a mechanic hardcoded in an older shared/types.ts — used to be the
      default here, and in a garage with no workers the assignee foreign key
      rejected the insert outright. Unassigned is a real state. */
+  it('carries the kind that the person selected', () => {
+    const ticket = buildNewTicket({ form: form(), works: [], existing, now, kind: TicketKind.BodyShop });
+
+    expect(ticket.kind).toBe(TicketKind.BodyShop);
+  });
+
+  /** With no kind on the ticket, the database gives the kind of the business. */
+  it('sends no kind when the screen gives none', () => {
+    expect('kind' in buildNewTicket({ form: form(), works: [], existing, now })).toBe(false);
+  });
+
+  it('gives a body-shop ticket the body work category', () => {
+    const ticket = buildNewTicket({ form: form(), works: [], existing, now, kind: TicketKind.BodyShop });
+
+    expect(ticket.epic).toBe('body');
+  });
+
+  it('keeps the service work category on a mechanics ticket and on a ticket with no kind', () => {
+    expect(buildNewTicket({ form: form(), works: [], existing, now, kind: TicketKind.Mechanics }).epic).toBe('service');
+    expect(buildNewTicket({ form: form(), works: [], existing, now }).epic).toBe('service');
+  });
+
   it('leaves the ticket unassigned', () => {
     expect(buildNewTicket({ form: form(), works: [], existing, now }).who).toBeNull();
   });

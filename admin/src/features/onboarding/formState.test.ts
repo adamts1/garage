@@ -14,13 +14,31 @@ describe('toInput', () => {
   it('sends nothing optional for a bare garage', () => {
     const input = toInput(filled());
     expect(input).toMatchObject({
-      garage: { name: 'מוסך הרצל', letterhead: {}, seedCatalog: false },
+      garage: {
+        name: 'מוסך הרצל',
+        modules: { hasMechanics: true, hasBodyShop: false },
+        letterhead: {},
+        seedCatalog: false,
+      },
       admin: { email: 'Avi@Example.com', password: '' },
       invoicing: null,
       bookkeeping: null,
       payments: null,
     });
     expect(validateOnboarding(input)).toEqual({});
+  });
+
+  it('sends the modules that the person ticked', () => {
+    const input = toInput(filled({ hasMechanics: false, hasBodyShop: true }));
+
+    expect(input.garage.modules).toEqual({ hasMechanics: false, hasBodyShop: true });
+    expect(validateOnboarding(input)).toEqual({});
+  });
+
+  it('refuses a garage with no module ticked', () => {
+    const input = toInput(filled({ hasMechanics: false, hasBodyShop: false }));
+
+    expect(validateOnboarding(input)).toEqual({ 'garage.modules': 'needsModule' });
   });
 
   it('sends only the letterhead fields that were filled', () => {

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 // The module reaches lib/supabase, which builds a client against window on import.
-import type { Customer, Vehicle } from '@garage/shared';
+import {
+  RequiredField, requiredFields, setCurrentGarage, TicketKind,
+  type Customer, type GarageModules, type Ticket, type Vehicle,
+} from '@garage/shared';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyForm, missingRequired, useNewTicket, type TicketForm } from './useNewTicket';
+import { emptyForm, useNewTicket, type TicketForm } from './useNewTicket';
 
 /* Unconfigured, so the hook skips its load-and-subscribe effect. These tests
    are about the form's own rules, not about what the tables contain. */
@@ -25,65 +28,6 @@ const complete = {
   keyReceived: true,
 };
 
-describe('missingRequired', () => {
-  it('accepts a fully filled intake', () => {
-    expect(missingRequired(form(complete))).toEqual([]);
-  });
-
-  it('lists every empty required field on a blank form, in form order', () => {
-    expect(missingRequired(emptyForm)).toEqual([
-      'customerName', 'customerPhone', 'licensePlate', 'manufacturer', 'km', 'keyReceived',
-    ]);
-  });
-
-  it('rejects a name with no phone — the case that duplicated customers', () => {
-    expect(missingRequired(form({ ...complete, customerPhone: '' }))).toEqual(['customerPhone']);
-  });
-
-  it('rejects a plateless ticket', () => {
-    expect(missingRequired(form({ ...complete, licensePlate: '  ' }))).toEqual(['licensePlate']);
-  });
-
-  it('rejects a phone too short to call back', () => {
-    expect(missingRequired(form({ ...complete, customerPhone: '050' }))).toEqual(['customerPhone']);
-  });
-
-  it('counts digits, not punctuation, so a formatted number passes', () => {
-    for (const phone of ['050-123-4567', '050 1234567', '0501234567', '02-1234567']) {
-      expect(missingRequired(form({ ...complete, customerPhone: phone }))).toEqual([]);
-    }
-  });
-
-  /* A service history of plates with no model and no reading cannot say when a
-     car was last serviced or at what mileage. */
-  it('rejects a car with no maker', () => {
-    expect(missingRequired(form({ ...complete, manufacturer: ' ' }))).toEqual(['manufacturer']);
-  });
-
-  it('rejects a car with no reading', () => {
-    expect(missingRequired(form({ ...complete, km: '' }))).toEqual(['km']);
-  });
-
-  it('accepts a genuine zero reading — a new car is not a missing one', () => {
-    expect(missingRequired(form({ ...complete, km: '0' }))).toEqual([]);
-  });
-
-  /* Ticked, not merely answered: the key is the one physical thing the garage
-     takes custody of. */
-  it('rejects a ticket whose key was not received', () => {
-    expect(missingRequired(form({ ...complete, keyReceived: false }))).toEqual(['keyReceived']);
-  });
-
-  it('does not require works — a ticket may be opened before the job is known', () => {
-    expect(missingRequired(form(complete))).toEqual([]);
-  });
-});
-
-/* Which record the advisor meant is something only the search box knows: a
-   customer saved with no phone cannot be recovered by ת״ז-then-phone matching,
-   so picking them and typing a number used to open a second copy. The id now
-   rides along — and has to stop riding the moment the form stops describing
-   that person. */
 describe('a plate already on file', () => {
   const kia = {
     id: 'v1', customer_id: 'c1', plate: '12345678', manufacturer: 'קיה', model: 'נירו',
@@ -297,35 +241,35 @@ describe('the field-level indication', () => {
 
   it('says nothing about an untouched blank form', () => {
     const { result } = setup();
-    expect(result.current.invalid('customerName')).toBe(false);
-    expect(result.current.invalid('keyReceived')).toBe(false);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(false);
+    expect(result.current.invalid(RequiredField.KeyReceived)).toBe(false);
   });
 
   it('marks a field once it has been left empty', () => {
     const { result } = setup();
-    act(() => result.current.touch('customerName'));
+    act(() => result.current.touch(RequiredField.CustomerName));
 
-    expect(result.current.invalid('customerName')).toBe(true);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(true);
     // and only that one — the rest have still not been visited
-    expect(result.current.invalid('licensePlate')).toBe(false);
+    expect(result.current.invalid(RequiredField.LicensePlate)).toBe(false);
   });
 
   it('marks everything still missing once saving was attempted', () => {
     const { result } = setup();
     act(() => { result.current.submit(); });
 
-    for (const f of ['customerName', 'customerPhone', 'licensePlate', 'manufacturer', 'km', 'keyReceived'] as const) {
-      expect(result.current.invalid(f)).toBe(true);
+    for (const field of requiredFields(TicketKind.Mechanics)) {
+      expect(result.current.invalid(field)).toBe(true);
     }
   });
 
   it('stops marking a field as soon as it is filled in', () => {
     const { result } = setup();
     act(() => { result.current.submit(); });
-    expect(result.current.invalid('customerName')).toBe(true);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(true);
 
     act(() => result.current.set('customerName', 'ישראל ישראלי'));
-    expect(result.current.invalid('customerName')).toBe(false);
+    expect(result.current.invalid(RequiredField.CustomerName)).toBe(false);
   });
 
   it('refuses to submit while anything is missing, and says so by returning false', () => {
@@ -487,5 +431,317 @@ describe('a ticket opened from an appointment', () => {
 
     const update = setTickets.mock.calls[0][0] as (previous: import('@garage/shared').Ticket[]) => import('@garage/shared').Ticket[];
     expect('appointmentId' in update([])[0]).toBe(false);
+  });
+});
+
+describe('the kind of a new ticket', () => {
+  type TicketsUpdate = (previous: Ticket[]) => Ticket[];
+
+  /** The hook reads the modules from the signed-in business, so each test signs one in. */
+  const signInBusiness = (modules: GarageModules): void => {
+    setCurrentGarage({
+      id: 'g1',
+      name: 'מוסך הבדיקה',
+      role: 'admin',
+      modules,
+    });
+  };
+
+  const fillRequired = (set: (key: keyof TicketForm, value: never) => void): void => {
+    for (const [key, value] of Object.entries(complete)) {
+      set(key as keyof TicketForm, value as never);
+    }
+  };
+
+  afterEach(() => {
+    setCurrentGarage(null);
+  });
+
+  it('asks nothing in a business with mechanics only', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: false });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBe(TicketKind.Mechanics);
+  });
+
+  it('asks nothing in a business with a body shop only', () => {
+    signInBusiness({ hasMechanics: false, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('has no kind in a business with both modules until a person selects one', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    expect(result.current.kind).toBeNull();
+
+    act(() => { result.current.setKind(TicketKind.BodyShop); });
+    expect(result.current.kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('saves the selected kind on the ticket', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillRequired(result.current.set);
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].kind).toBe(TicketKind.BodyShop);
+  });
+
+  it('keeps the typed values when the person goes back to the question', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      result.current.set('licensePlate', '12-345-67');
+    });
+    act(() => { result.current.setKind(null); });
+    act(() => { result.current.setKind(TicketKind.BodyShop); });
+
+    expect(result.current.form.licensePlate).toBe('12-345-67');
+  });
+
+  /** The customer, the phone, the plate and the manufacturer. No reading and no key. */
+  const bodyShopFields = {
+    customerName: complete.customerName,
+    customerPhone: complete.customerPhone,
+    licensePlate: complete.licensePlate,
+    manufacturer: complete.manufacturer,
+  };
+
+  const fillBodyShopFields = (set: (key: keyof TicketForm, value: never) => void): void => {
+    for (const [key, value] of Object.entries(bodyShopFields)) {
+      set(key as keyof TicketForm, value as never);
+    }
+  };
+
+  it('saves a body-shop ticket with no reading and no key', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillBodyShopFields(result.current.set);
+    });
+    expect(result.current.missing).toEqual([]);
+    expect(result.current.isRequired(RequiredField.Km)).toBe(false);
+    expect(result.current.isRequired(RequiredField.KeyReceived)).toBe(false);
+
+    let isSaved: boolean | undefined;
+    act(() => { isSaved = result.current.submit(); });
+
+    expect(isSaved).toBe(true);
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0]).toMatchObject({ kind: TicketKind.BodyShop, epic: 'body', flags: ['new'] });
+  });
+
+  it('still needs the customer on a body-shop ticket', () => {
+    signInBusiness({ hasMechanics: false, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.set('licensePlate', complete.licensePlate);
+      result.current.set('manufacturer', complete.manufacturer);
+    });
+
+    expect(result.current.missing).toEqual([RequiredField.CustomerName, RequiredField.CustomerPhone]);
+  });
+
+  it('needs the reading and the key on a mechanics ticket in the same business', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      fillBodyShopFields(result.current.set);
+    });
+
+    expect(result.current.missing).toEqual([RequiredField.Km, RequiredField.KeyReceived]);
+    expect(result.current.isRequired(RequiredField.Km)).toBe(true);
+
+    let isSaved: boolean | undefined;
+    act(() => { isSaved = result.current.submit(); });
+    expect(isSaved).toBe(false);
+    expect(setTickets).not.toHaveBeenCalled();
+  });
+
+  it('changes the required fields when the person changes the kind', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.BodyShop);
+      fillBodyShopFields(result.current.set);
+    });
+    expect(result.current.missing).toEqual([]);
+
+    act(() => { result.current.setKind(TicketKind.Mechanics); });
+    expect(result.current.missing).toEqual([RequiredField.Km, RequiredField.KeyReceived]);
+  });
+
+  it('gives a mechanics ticket the service work category', () => {
+    signInBusiness({ hasMechanics: true, hasBodyShop: true });
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => {
+      result.current.setKind(TicketKind.Mechanics);
+      fillRequired(result.current.set);
+    });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].epic).toBe('service');
+  });
+
+  it('saves a mechanics ticket when no business is signed in', () => {
+    const setTickets = vi.fn();
+    const { result } = renderHook(() => useNewTicket({ tickets: [], setTickets, onDone: vi.fn() }));
+
+    act(() => { fillRequired(result.current.set); });
+    act(() => { result.current.submit(); });
+
+    const update = setTickets.mock.calls[0][0] as TicketsUpdate;
+    expect(update([])[0].kind).toBe(TicketKind.Mechanics);
+  });
+});
+
+/**
+ * The public vehicle registry fills the car details that the garage does not have.
+ * These tests give the hook a garage with at most one car on file, and a registry
+ * that knows the plates in the list.
+ */
+describe('a plate that the vehicle registry knows', () => {
+  type Hook = { current: ReturnType<typeof useNewTicket> };
+
+  const MAZDA_PLATE = '69-298-64';
+  const SKODA_PLATE = '12-345-67';
+
+  const REGISTRY_CARS: Record<string, Record<string, unknown>> = {
+    '6929864': { tozeret_nm: 'מזדה יפן', kinuy_mishari: 'MAZDA 3', shnat_yitzur: 2008, degem_cd: 292 },
+    '1234567': { tozeret_nm: "סקודה צ'כיה", kinuy_mishari: 'OCTAVIA', shnat_yitzur: 2021, degem_cd: 1174 },
+  };
+
+  const owner = {
+    id: 'c1', name: 'דנה', phone: '0501111111', id_number: null, email: null, address: null, city: 'חיפה', kind: 'פרטי',
+  } as unknown as Customer;
+
+  /** The registry as the hook reaches it: one answer for each known plate. */
+  const registry = (isWorking: boolean) => vi.fn(async (url: string): Promise<Response> => {
+    if (!isWorking) {
+      throw new Error('offline');
+    }
+    const plateDigits: string = /"mispar_rechev":"(\d+)"/.exec(decodeURIComponent(url))?.[1] ?? '';
+    const car = REGISTRY_CARS[plateDigits];
+    return new Response(JSON.stringify({ success: true, result: { records: car ? [car] : [] } }));
+  });
+
+  /** The hook in a garage that has `knownCar` on file, or no car at all. */
+  const withRegistry = async (knownCar: Partial<Vehicle> | null = null, isWorking: boolean = true) => {
+    vi.resetModules();
+    const fetcher = registry(isWorking);
+    vi.stubGlobal('fetch', fetcher);
+    vi.doMock('../../lib/supabase', () => ({ isConfigured: true }));
+    vi.doMock('@garage/shared', async (importActual) => ({
+      ...(await importActual<typeof import('@garage/shared')>()),
+      ownersOfPlate: vi.fn(async () => (knownCar ? [{ vehicle: knownCar, customer: owner }] : [])),
+    }));
+    const { useNewTicket: fresh } = await import('./useNewTicket');
+    const hook = renderHook(() => fresh({ tickets: [], setTickets: vi.fn(), onDone: vi.fn() }));
+    await act(async () => { await Promise.resolve(); });
+    return { result: hook.result as Hook, fetcher };
+  };
+
+  const typePlate = async (result: Hook, plate: string): Promise<void> => {
+    act(() => { result.current.set('licensePlate', plate); });
+    await act(async () => { result.current.fillKnownPlate(); await Promise.resolve(); });
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock('../../lib/supabase');
+    vi.doUnmock('@garage/shared');
+  });
+
+  it('fills the car details and shows the note', async () => {
+    const { result } = await withRegistry();
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.isFromRegistry).toBe(true));
+    expect(result.current.form).toMatchObject({
+      manufacturer: 'מאזדה', model: 'MAZDA 3', year: '2008', vehicleCode: '0292', km: '',
+    });
+  });
+
+  it('never writes over a value that the person typed', async () => {
+    const { result } = await withRegistry();
+    act(() => { result.current.set('model', '3 ספורט'); });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+    expect(result.current.form).toMatchObject({ model: '3 ספורט', year: '2008' });
+  });
+
+  it('lets the garage\'s own car win, and fills only what the garage does not have', async () => {
+    const { result } = await withRegistry({ id: 'v1', plate: '6929864', manufacturer: 'מאזדה', model: '3 האצ׳בק' });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.year).toBe('2008'));
+    expect(result.current.form).toMatchObject({
+      manufacturer: 'מאזדה', model: '3 האצ׳בק', year: '2008', vehicleCode: '0292',
+    });
+  });
+
+  it('does not ask the registry when the garage has all the details', async () => {
+    const { result, fetcher } = await withRegistry({
+      id: 'v1', plate: '6929864', manufacturer: 'מאזדה', model: '3', year: '2009', vehicle_code: '0300',
+    });
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.isFromRegistry).toBe(false);
+  });
+
+  it('replaces the values of the earlier plate, and keeps a value that the person changed', async () => {
+    const { result } = await withRegistry();
+    await typePlate(result, MAZDA_PLATE);
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('מאזדה'));
+
+    act(() => { result.current.set('model', 'אוקטביה RS'); });
+    await typePlate(result, SKODA_PLATE);
+
+    await waitFor(() => expect(result.current.form.manufacturer).toBe('סקודה'));
+    expect(result.current.form).toMatchObject({ model: 'אוקטביה RS', year: '2021', vehicleCode: '1174' });
+    expect(result.current.isFromRegistry).toBe(true);
+  });
+
+  it('leaves the form as it is when the registry does not know the plate', async () => {
+    const { result, fetcher } = await withRegistry();
+    await typePlate(result, '99-999-99');
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    expect(result.current.form).toMatchObject({ manufacturer: '', model: '', year: '', vehicleCode: '' });
+    expect(result.current.isFromRegistry).toBe(false);
+  });
+
+  it('leaves the form as it is when the registry fails', async () => {
+    const { result, fetcher } = await withRegistry(null, false);
+    await typePlate(result, MAZDA_PLATE);
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    expect(result.current.form).toMatchObject({ manufacturer: '', model: '', year: '', vehicleCode: '' });
+    expect(result.current.isFromRegistry).toBe(false);
   });
 });

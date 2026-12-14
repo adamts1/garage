@@ -1,0 +1,109 @@
+/* The kind of a ticket: a small label on a ticket, and a filter above a list. */
+
+.badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted-d);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge[data-kind='body_shop'] {
+  background: #eceadf;
+  border-color: #d9d5c3;
+  color: #5a5a4a;
+}
+
+.filter {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.filter button {
+  padding: 7px 12px;
+  border: none;
+  background: none;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--muted-d);
+  cursor: pointer;
+}
+
+.filter button.on {
+  background: var(--surface);
+  color: var(--navy);
+}
+
+/* ---------- the question before a new ticket ---------- */
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 56px 16px;
+}
+
+.choiceTitle {
+  margin: 0;
+  font-size: 24px;
+  color: var(--navy);
+}
+
+.choiceList {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
+.choiceButton {
+  min-width: 210px;
+  padding: 34px 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.choiceButton:hover,
+.choiceButton:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+}
+
+/* The selected kind at the top of the form, with a way back to the question. */
+.chosen {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.chosen span {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+}

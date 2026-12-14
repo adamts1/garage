@@ -1,17 +1,20 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, isArchived, isCancelled, money, VAT, waLink, waMessage, waNumber, workerChip,
-  type Ticket, type TicketPhoto, type Worker, type WorkerMap,
+  assignableWorkers, cardPaymentReference, COLUMNS, hasAppraiser, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
+  waNumber, workerChip,
+  type Ticket, type Worker, type WorkerMap,
 } from '@garage/shared';
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
 import { FinalPrice } from '../../features/ticket/FinalPrice/FinalPrice';
 import { isClosed, isSettled, ticketTotals } from '../../features/ticket/ticketTotals';
+import { AppraiserSection } from '../../features/appraisers';
+import { PhotosSection } from '../../features/ticketPhotos';
 import { WorksStep } from '../../features/works';
 import {
   IconCar, IconCard, IconChat, IconCheck, IconClock, IconCustomers,
-  IconDoc, IconEye, IconEyeOff, IconPhoto, IconPrint, IconTrash, IconWhatsapp, IconWrench,
+  IconDoc, IconEye, IconEyeOff, IconPrint, IconTrash, IconWhatsapp, IconWrench,
 } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, printTicket, warnIfBlocked } from '../../lib/print';
@@ -34,11 +37,30 @@ export interface TicketPageProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-const STEPS = [
+interface TicketStep {
+  id: string;
+  label: string;
+}
+
+const STEPS: TicketStep[] = [
   { id: 'tp-details', label: 'ticket.steps.details' },
   { id: 'tp-works', label: 'ticket.steps.works' },
   { id: 'tp-summary', label: 'ticket.steps.summary' },
 ];
+
+const PHOTOS_STEP: TicketStep = { id: 'tp-photos', label: 'ticket.steps.photos' };
+
+/**
+ * The steps at the top of the page, in the order of the sections below them.
+ * A body-shop ticket has the photos first, and thus a step for them at the start.
+ */
+function ticketSteps(isPhotosFirst: boolean): TicketStep[] {
+  if (isPhotosFirst) {
+    return [PHOTOS_STEP, ...STEPS];
+  }
+
+  return STEPS;
+}
 
 const scrollTo = (id: string) =>
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -93,8 +115,10 @@ export default function TicketPage({
      press save the two are allowed to differ. */
   const draft = page.draft;
 
-  const [step, setStep] = useState('tp-details');
-  const [lightbox, setLightbox] = useState<TicketPhoto | null>(null);
+  /** The kind of a ticket never changes, so the order of the page is the same for its whole life. */
+  const isPhotosFirst: boolean = hasPhotosFirst(ticket.kind);
+  const steps: TicketStep[] = ticketSteps(isPhotosFirst);
+  const [step, setStep] = useState<string>(steps[0].id);
   const [switching, setSwitching] = useState(false);
 
   /* The summary rail pins right under the sticky header and the step links
@@ -147,6 +171,14 @@ export default function TicketPage({
      either: the ticket says what it says until somebody changes it. */
   const assignable = assignableWorkers(workers);
   const assigneeGone = Boolean(draft.who) && !assignable.some((w) => w.code === draft.who);
+
+  /**
+   * The photos of the ticket. The section is the same on each kind of ticket.
+   * Only its place on the page changes: first on a body-shop ticket, after the works on a mechanics ticket.
+   */
+  const photosSection: ReactNode = (
+    <PhotosSection ticket={ticket} photos={photos} onChanged={page.reloadPhotos} canEdit={!cancelled} />
+  );
 
   return (
     <div className="tp" ref={rootRef}>
@@ -208,7 +240,7 @@ export default function TicketPage({
         </div>
 
         <nav className="tabs tp-tabs">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <button
               key={s.id}
               type="button"
@@ -240,6 +272,9 @@ export default function TicketPage({
       <fieldset className="tp-grid tp-frozen" disabled={cancelled}>
         {/* ------- main column ------- */}
         <div className="tp-main">
+          {isPhotosFirst && photosSection}
+          {hasAppraiser(ticket.kind) && <AppraiserSection ticket={ticket} photos={photos} canEdit={!cancelled} />}
+
           <div className="tp-row" id="tp-details">
             <section className="card">
               <h3 className="card-title"><IconCar /> {t('ticket.vehicle')}</h3>
@@ -393,34 +428,7 @@ export default function TicketPage({
             )}
           </section>
 
-          <section className="card" id="tp-photos">
-            <div className="tp-works-head">
-              <h3 className="card-title"><IconPhoto /> {t('ticket.photos')}</h3>
-              <span className="card-count">{t('ticket.photoCount', { count: photos.length })}</span>
-            </div>
-
-            {photos.length === 0 ? (
-              <p className="photo-empty">{t('ticket.noPhotos')}</p>
-            ) : (
-              <div className="photo-grid">
-                {photos.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="photo-cell"
-                    onClick={() => setLightbox(p)}
-                    title={p.caption || p.createdAt}
-                  >
-                    <img
-                      src={p.url}
-                      alt={p.caption || t('ticket.photoAlt', { key: ticket.k })}
-                      loading="lazy"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          {!isPhotosFirst && photosSection}
 
           <div className="tp-row">
             <section className="card">
@@ -781,21 +789,6 @@ export default function TicketPage({
           </section>
         </aside>
       </fieldset>
-
-      {lightbox && (
-        <div
-          className="photo-lightbox"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLightbox(null)}
-        >
-          <img src={lightbox.url} alt={lightbox.caption || t('ticket.photoAltPlain')} />
-          <div className="photo-lightbox-bar" onClick={(e) => e.stopPropagation()}>
-            <span>{lightbox.caption || lightbox.createdAt}</span>
-            <button className="btn ghost" onClick={() => setLightbox(null)}>{t('common.close')}</button>
-          </div>
-        </div>
-      )}
 
       {/* The save button used to scroll the page to the works table. Nothing on
           this screen saved anything, because everything already had. */}

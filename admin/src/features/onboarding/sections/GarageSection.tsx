@@ -32,6 +32,20 @@ export function GarageSection({ api }: { api: OnboardingApi }) {
         />
       </div>
 
+      <h4 className={styles.subhead}>{t('console.modules.title')}</h4>
+      <p className={styles.subnote}>{t('console.onboard.garage.modulesHint')}</p>
+      <CheckboxField
+        label="console.modules.mechanics"
+        checked={form.hasMechanics}
+        onChange={(event) => update('hasMechanics', event.target.checked)}
+      />
+      <CheckboxField
+        label="console.modules.bodyShop"
+        checked={form.hasBodyShop}
+        onChange={(event) => update('hasBodyShop', event.target.checked)}
+        error={errorFor('garage.modules')}
+      />
+
       <h4 className={styles.subhead}>{t('console.onboard.garage.letterhead')}</h4>
       <p className={styles.subnote}>{t('console.onboard.garage.letterheadHint')}</p>
       <div className={styles.grid}>

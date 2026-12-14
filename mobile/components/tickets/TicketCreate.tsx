@@ -15,27 +15,48 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
+  applyRegistryFill,
   customerHoldingIdNumber,
   customersWithPhone,
+  dropRegistryFill,
+  findRegistryFill,
+  garageModules,
   getCustomer,
+  hasKindChoice,
   idNumberConflict,
+  isRegistryFillOf,
   isUsablePhone,
+  missingRequiredFields,
   money,
+  onlyOpenableKind,
+  openableKinds,
   openTicketsFor,
   ownersOfPlate,
   phoneConflict,
   searchCustomers,
   subscribeToTable,
+  TicketKind,
   ticketsOnCarFor,
   ticketsBilled,
   worksSummary,
 } from '@garage/shared';
-import type { Customer, CustomerWithVehicles, PlateOwner, Ticket, TicketWork, Vehicle } from '@garage/shared';
+import type {
+  Customer,
+  CustomerWithVehicles,
+  GarageModules,
+  PlateOwner,
+  RegistryFill,
+  RequiredField,
+  Ticket,
+  TicketWork,
+  Vehicle,
+} from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import { C, s } from '../../lib/theme';
 import { Button, Field } from '../ui';
 import { CustomerSection } from './CustomerSection';
+import { ChosenKind, KindChoice } from './kind';
 import { VehicleSection } from './VehicleSection';
 import { WorksSection } from './WorksSection';
 import {
@@ -45,7 +66,6 @@ import {
   IDENTITY_FIELDS,
   isCustomerBlank,
   isDirty,
-  missingFields,
   type TicketForm,
 } from './newTicket';
 
@@ -81,10 +101,19 @@ export default function TicketCreate({
 
   const [form, setForm] = useState<TicketForm>((): TicketForm => ({ ...EMPTY_FORM, ...origin?.initialForm }));
   const [works, setWorks] = useState<TicketWork[]>([]);
+  /**
+   * The kind of the new ticket. A business with one module has the kind from
+   * the start. A business with both modules has null here until the person
+   * selects a kind, and the screen asks before it shows the form.
+   */
+  const modules: GarageModules = garageModules();
+  const [kind, setKind] = useState<TicketKind | null>((): TicketKind | null => onlyOpenableKind(modules));
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [vehicleChoices, setVehicleChoices] = useState<Vehicle[]>([]);
   const [ownerChoices, setOwnerChoices] = useState<PlateOwner[]>([]);
+  /** The car details that the public vehicle registry put into the form, and their plate. */
+  const [registryFill, setRegistryFill] = useState<RegistryFill | null>(null);
   /** The form as last rendered, for the plate answer that arrives later. */
   const formRef = useRef(form);
   useEffect(() => { formRef.current = form; }, [form]);
@@ -158,6 +187,41 @@ export default function TicketCreate({
     pickVehicle(v);
   };
 
+  /**
+   * The registry step. It runs after the answer about the garage's own cars,
+   * because the garage's own description of a car wins. The registry gives
+   * values only for the details that are still empty after that.
+   * Same rule as the web form.
+   */
+  const fillFromRegistry = async (typed: string, knownCars: readonly Vehicle[]): Promise<void> => {
+    const readForm = (): TicketForm => fillFromKnownPlate(formRef.current, knownCars);
+    const fill: RegistryFill | null = await findRegistryFill(typed, readForm);
+    if (fill === null) {
+      return;
+    }
+
+    setForm((prev: TicketForm): TicketForm => applyRegistryFill(prev, fill));
+    setRegistryFill(fill);
+  };
+
+  /**
+   * If the plate changed, the registry values on the form describe another car.
+   * Thus we remove them before we ask about the new plate.
+   */
+  const dropEarlierRegistryFill = (typed: string): void => {
+    if (registryFill === null || isRegistryFillOf(registryFill, typed)) {
+      return;
+    }
+
+    /**
+     * The steps after this one read the form before the next render.
+     * Thus the copy in the ref gets the change now.
+     */
+    formRef.current = dropRegistryFill(formRef.current, registryFill);
+    setForm((prev: TicketForm): TicketForm => dropRegistryFill(prev, registryFill));
+    setRegistryFill(null);
+  };
+
   /* A known plate fills the car's blanks — and, while the customer half is
      still blank, the car's customer too (2026-11-18): one is filled in,
      several are offered. A customer already typed is left alone. Same rule as
@@ -166,16 +230,20 @@ export default function TicketCreate({
     setOwnerChoices([]);
     const typed = form.licensePlate;
     if (!typed.trim()) return;
-    ownersOfPlate(typed)
-      .then((owners) => {
+    dropEarlierRegistryFill(typed);
+    void ownersOfPlate(typed)
+      .then((owners): Vehicle[] => {
+        const knownCars: Vehicle[] = owners.map((o) => o.vehicle);
         const now = formRef.current;
-        if (!owners.length || now.licensePlate !== typed) return;
-        setForm((prev) => fillFromKnownPlate(prev, owners.map((o) => o.vehicle)));
-        if (!isCustomerBlank(now)) return;
+        if (!owners.length || now.licensePlate !== typed) return knownCars;
+        setForm((prev) => fillFromKnownPlate(prev, knownCars));
+        if (!isCustomerBlank(now)) return knownCars;
         if (owners.length === 1) fillCustomer(owners[0].customer);
         else setOwnerChoices(owners);
+        return knownCars;
       })
-      .catch(() => {});
+      .catch((): Vehicle[] => [])
+      .then((knownCars: Vehicle[]): Promise<void> => fillFromRegistry(typed, knownCars));
   };
 
   /**
@@ -237,12 +305,17 @@ export default function TicketCreate({
     ownerId: form.customerId,
   });
 
-  const missing = missingFields(form);
+  /**
+   * The rule is in @garage/shared, and it reads the kind of the ticket.
+   * A business with both modules has no kind until the person selects one.
+   * The screen does not show the form then, so the mechanics rule is a safe stand-in.
+   */
+  const missing: RequiredField[] = missingRequiredFields(form, kind ?? TicketKind.Mechanics);
   const canSave = missing.length === 0 && !idConflict;
   const total = worksSummary(works).total;
 
   const save = async (openAnother = false) => {
-    if (!canSave || saving) return;
+    if (!canSave || saving || kind === null) return;
     if (openTickets.length && !openAnother) {
       Alert.alert(
         t('create.openTicket.title'),
@@ -263,7 +336,7 @@ export default function TicketCreate({
     }
     setSaving(true);
     try {
-      const key = await addTicket(withOrigin(buildNewTicket({ form, works, existing: tickets }), origin));
+      const key = await addTicket(withOrigin(buildNewTicket({ form, works, existing: tickets, kind }), origin));
       onCreated(key);
     } catch (e: any) {
       Alert.alert(t('create.saveFailed'), e?.message ?? t('create.saveFailedBody'));
@@ -301,94 +374,109 @@ export default function TicketCreate({
             <Text style={{ fontSize: 22, color: C.ink }}>{embedded ? '✕' : '›'}</Text>
           </Pressable>
         </View>
+        {kind !== null && hasKindChoice(modules) ? (
+          <ChosenKind kind={kind} onChange={(): void => setKind(null)} />
+        ) : null}
       </View>
 
-      <ScrollView
-        contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 140 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <CustomerSection
-          form={form}
-          onSet={set}
-          customers={customers}
-          vehicles={vehicles}
-          conflict={conflict}
-          idConflict={idConflict}
-          vehicleChoices={vehicleChoices}
-          onPickCustomer={pickCustomer}
-          onPickVehicle={pickVehicle}
-          onPickPlate={pickPlate}
-          search={search}
-          onSearch={setSearch}
-        />
-
-        <VehicleSection
-          form={form}
-          onSet={set}
-          onPlateDone={fillKnownPlate}
-          ownerChoices={ownerChoices}
-          onPickOwner={(o) => fillCustomer(o.customer)}
-          openTicketKey={openTickets[0]?.k ?? null}
-          onGoToOpenTicket={onOpenTicket}
-        />
-
-        <View style={[s.card, { gap: 10 }]}>
-          <Field label={t('create.fields.details')}>
-            <TextInput
-              style={[s.input, { minHeight: 70 }]}
-              multiline
-              value={form.details}
-              onChangeText={(v) => set('details', v)}
+      {/**
+        * A business with both modules selects the kind of the ticket first.
+        * The typed values are in the state of this screen, so a person who
+        * goes back to the question does not lose them.
+        */}
+      {kind === null ? (
+        <KindChoice kinds={openableKinds(modules)} onPick={setKind} />
+      ) : (
+        <>
+          <ScrollView
+            contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 140 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <CustomerSection
+              form={form}
+              onSet={set}
+              customers={customers}
+              vehicles={vehicles}
+              conflict={conflict}
+              idConflict={idConflict}
+              vehicleChoices={vehicleChoices}
+              onPickCustomer={pickCustomer}
+              onPickVehicle={pickVehicle}
+              onPickPlate={pickPlate}
+              search={search}
+              onSearch={setSearch}
             />
-          </Field>
-        </View>
 
-        <WorksSection works={works} onChange={setWorks} />
-      </ScrollView>
+            <VehicleSection
+              form={form}
+              onSet={set}
+              onPlateDone={fillKnownPlate}
+              isFromRegistry={isRegistryFillOf(registryFill, form.licensePlate)}
+              ownerChoices={ownerChoices}
+              onPickOwner={(o) => fillCustomer(o.customer)}
+              openTicketKey={openTickets[0]?.k ?? null}
+              onGoToOpenTicket={onOpenTicket}
+            />
 
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          flexDirection: 'row-reverse',
-          alignItems: 'center',
-          gap: 10,
-          padding: 12,
-          paddingBottom: insets.bottom + 10,
-          backgroundColor: C.card,
-          borderTopWidth: 1,
-          borderTopColor: C.line,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={[s.dim, { fontSize: 11 }]}>{t('create.totalLabel')}</Text>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{money(total)}</Text>
-          {/* Why the button is dimmed, next to the button. A ת״ז held by
-              somebody else refuses the save just as a blank field does, and is
-              named the same way — the difference is that it is answered up in
-              the customer block rather than by typing here. */}
-          {missing.length > 0 ? (
-            <Text style={{ fontSize: 11, fontWeight: '700', color: C.danger }}>
-              {t('create.missing', {
-                fields: missing.map((f) => t(`create.required.${f}`)).join(', '),
-              })}
-            </Text>
-          ) : idConflict ? (
-            <Text style={{ fontSize: 11, fontWeight: '700', color: C.danger }}>
-              {t('create.idConflict.blocks')}
-            </Text>
-          ) : null}
-        </View>
-        <Button
-          label={t('create.submit')}
-          onPress={() => { void save(); }}
-          busy={saving}
-          disabled={!canSave}
-          style={{ paddingHorizontal: 28 }}
-        />
-      </View>
+            <View style={[s.card, { gap: 10 }]}>
+              <Field label={t('create.fields.details')}>
+                <TextInput
+                  style={[s.input, { minHeight: 70 }]}
+                  multiline
+                  value={form.details}
+                  onChangeText={(v) => set('details', v)}
+                />
+              </Field>
+            </View>
+
+            <WorksSection works={works} onChange={setWorks} />
+          </ScrollView>
+
+          <View
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              flexDirection: 'row-reverse',
+              alignItems: 'center',
+              gap: 10,
+              padding: 12,
+              paddingBottom: insets.bottom + 10,
+              backgroundColor: C.card,
+              borderTopWidth: 1,
+              borderTopColor: C.line,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[s.dim, { fontSize: 11 }]}>{t('create.totalLabel')}</Text>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{money(total)}</Text>
+              {/* Why the button is dimmed, next to the button. A ת״ז held by
+                  somebody else refuses the save just as a blank field does, and is
+                  named the same way — the difference is that it is answered up in
+                  the customer block rather than by typing here. */}
+              {missing.length > 0 ? (
+                <Text style={{ fontSize: 11, fontWeight: '700', color: C.danger }}>
+                  {t('create.missing', {
+                    fields: missing.map((f) => t(`create.required.${f}`)).join(', '),
+                  })}
+                </Text>
+              ) : idConflict ? (
+                <Text style={{ fontSize: 11, fontWeight: '700', color: C.danger }}>
+                  {t('create.idConflict.blocks')}
+                </Text>
+              ) : null}
+            </View>
+            <Button
+              label={t('create.submit')}
+              onPress={() => { void save(); }}
+              busy={saving}
+              disabled={!canSave}
+              style={{ paddingHorizontal: 28 }}
+            />
+          </View>
+        </>
+      )}
     </KeyboardAvoidingView>
   );
 }

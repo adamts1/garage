@@ -44,6 +44,10 @@ const backup: GarageBackup = {
       rows: [{ id: PHOTO, garage_id: GARAGE, ticket_id: TICKET, path: `${GARAGE}/GAR-1/photo.jpg`, share_code: 'oldsharecd' }],
     },
     { table: 'bookkeeping_exports', rows: [{ id: '55555555-5555-4555-8555-555555555555', garage_id: GARAGE, callback_token: 'old-token' }] },
+    {
+      table: 'appraiser_shares',
+      rows: [{ id: '66666666-6666-4666-8666-666666666666', garage_id: GARAGE, ticket_id: TICKET, code: 'oldlinkcod' }],
+    },
     { table: 'cars', rows: [] },
   ],
 };
@@ -111,6 +115,7 @@ describe('a backup as a new garage', () => {
   it('gives new values where the database permits one value in all garages', () => {
     expect(firstRowOf(plan.tables, 'ticket_photos').share_code).toBe('newsharecd');
     expect(firstRowOf(plan.tables, 'bookkeeping_exports').callback_token).toBe('new-token');
+    expect(firstRowOf(plan.tables, 'appraiser_shares').code).toBe('newsharecd');
   });
 
   it('refuses a backup with no row for the garage', () => {

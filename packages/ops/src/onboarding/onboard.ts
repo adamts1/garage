@@ -47,7 +47,7 @@ export async function onboardGarage(conn: ServiceConnection, input: OnboardingIn
 
   try {
     await step('garage', async () => {
-      result.garageId = await createGarage(db, input.garage.name, input.garage.letterhead);
+      result.garageId = await createGarage(db, input.garage.name, input.garage.letterhead, input.garage.modules);
       return result.garageId;
     });
     const garageId = result.garageId as string;

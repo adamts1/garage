@@ -7,6 +7,7 @@ import { formatDate } from '../../lib/format';
 import { DeleteGarage } from './DeleteGarage';
 import styles from './GarageDetails.module.css';
 import { InvoicingSwitch } from './InvoicingSwitch';
+import { ModulesControl } from './ModulesControl';
 import { ServicePill } from './ServicePill';
 import { bookkeepingStatus, garageIssues, invoicingStatus, paymentsStatus, providerName } from './serviceStatus';
 
@@ -69,6 +70,14 @@ export function GarageDetails({ garage: g, env, onChanged, onDeleted, onClose }:
           ))}
         </ul>
       )}
+
+      <Card title="console.modules.title">
+        {g.modules === null ? (
+          <p className={styles.muted}>{t('console.services.unknownHint')}</p>
+        ) : (
+          <ModulesControl env={env.id} garage={g} modules={g.modules} onChanged={onChanged} onDialog={setConfirming} />
+        )}
+      </Card>
 
       <Card title="console.services.invoicing" status={<ServicePill status={invoicingStatus(g)} />}>
         {g.invoicing ? (

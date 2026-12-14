@@ -3,12 +3,17 @@ import {
   customersWithPhone, getCustomer, idNumberConflict, intakeFlags, isUsablePhone, matchCustomers,
   matchVehiclesByPlate, nextTicketNumbers, openTicketsFor, ownersOfPlate, ticketsOnCarFor, ticketsBilled, phoneConflict, searchCustomers,
   subtasksFromWorks, titleFromWorks, worksSummary,
+  applyRegistryFill, dropRegistryFill, findRegistryFill, isRegistryFillOf,
   type Customer, type CustomerWithVehicles, type PhoneConflict, type Priority, type Ticket, type TicketWork,
-  type PlateOwner, type Vehicle,
+  type CarDetails, type PlateOwner, type RegistryFill, type Vehicle,
 } from '@garage/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isConfigured } from '../../lib/supabase';
 import { useServerAnswer } from '../../lib/useServerAnswer';
+import {
+  defaultWorkCategory, garageModules, isRequiredField, missingRequiredFields, onlyOpenableKind, TicketKind,
+  type RequiredField, type WorkCategory,
+} from '@garage/shared';
 
 /* How many customers one search brings back to pick the shortcut list from.
    More than the list shows, because one page is split three ways: by name or
@@ -95,33 +100,33 @@ const IDENTITY_FIELDS = new Set<keyof TicketForm>(['customerName', 'customerPhon
 /** dd/mm/yyyy from the date input's yyyy-mm-dd. */
 export const toDueDate = (iso: string) => (iso ? iso.split('-').reverse().join('/') : '-');
 
-/** The fields a ticket may not be saved without, in the order they appear on
- *  the form.
- *
- *  Each earns its place. The phone is what identifies the customer on the next
- *  visit — see create_ticket's resolution — so a ticket without one opens a
- *  brand new customer record every time. The plate is the same story for the
- *  car. The maker and the kilometres are what a service history is worth
- *  anything without: a row of plates with no model and no reading cannot say
- *  when a car was last serviced or at what mileage. And the key is the one
- *  physical thing the garage takes custody of.
- *
- *  Required here rather than at the server, which still accepts a bare ticket
- *  for the tests and the older callers. */
-export type RequiredField =
-  | 'customerName' | 'customerPhone' | 'licensePlate' | 'manufacturer' | 'km' | 'keyReceived';
+/**
+ * The new-ticket form has no field for the work category.
+ * Thus a form that still has the category of a blank form gets the category of its kind.
+ */
+function workCategoryOf(form: TicketForm, kind: TicketKind): WorkCategory {
+  if (form.epic !== emptyForm.epic) {
+    return form.epic;
+  }
 
-export function missingRequired(form: TicketForm): RequiredField[] {
-  const missing: RequiredField[] = [];
-  if (!form.customerName.trim()) missing.push('customerName');
-  if (!isUsablePhone(form.customerPhone)) missing.push('customerPhone');
-  if (!form.licensePlate.trim()) missing.push('licensePlate');
-  if (!form.manufacturer.trim()) missing.push('manufacturer');
-  // The field strips to digits as it is typed, so anything left is a reading.
-  if (!form.km.trim()) missing.push('km');
-  // Not "answered" — ticked. The car does not come in without its key.
-  if (!form.keyReceived) missing.push('keyReceived');
-  return missing;
+  return defaultWorkCategory(kind);
+}
+
+/**
+ * The form with its empty car details filled from a car that the garage has on file.
+ * A typed value stays. The km is the reading of this visit, thus it is never copied.
+ */
+export function withKnownCar<Form extends CarDetails>(form: Form, known: Vehicle | undefined): Form {
+  if (!known) {
+    return form;
+  }
+  return {
+    ...form,
+    manufacturer: form.manufacturer || known.manufacturer || '',
+    model: form.model || known.model || '',
+    year: form.year || known.year || '',
+    vehicleCode: form.vehicleCode || known.vehicle_code || '',
+  };
 }
 
 export interface UseNewTicketOptions {
@@ -151,6 +156,12 @@ export function useNewTicket({
   const formRef = useRef(form);
   useEffect(() => { formRef.current = form; }, [form]);
   const [works, setWorks] = useState<TicketWork[]>([]);
+  /**
+   * The kind of the new ticket. A business with one module has the kind from
+   * the start. A business with both modules has null here until the person
+   * selects a kind, and the page asks before it shows the form.
+   */
+  const [kind, setKind] = useState<TicketKind | null>((): TicketKind | null => onlyOpenableKind(garageModules()));
 
   /* Started means anything at all differs from a blank form — a search typed,
      a box ticked, a work added. Not "enough to save": a half-filled intake is
@@ -172,6 +183,8 @@ export function useNewTicket({
   const [vehicleChoices, setVehicleChoices] = useState<Vehicle[]>([]);
   /** A typed plate whose car several customers share — they choose who came. */
   const [ownerChoices, setOwnerChoices] = useState<PlateOwner[]>([]);
+  /** The car details that the public vehicle registry put into the form, and their plate. */
+  const [registryFill, setRegistryFill] = useState<RegistryFill | null>(null);
 
   /* Known customers, asked of the database as the box is typed in. This used
      to load every customer and every car up front and filter them here — which
@@ -266,6 +279,40 @@ export function useNewTicket({
     setVehicleChoices([]);
   }, [fillVehicle]);
 
+  /**
+   * The registry step. It runs after the answer about the garage's own cars,
+   * because the garage's own description of a car wins. The registry gives
+   * values only for the details that are still empty after that.
+   */
+  const fillFromRegistry = useCallback(async (typed: string, known: Vehicle | undefined): Promise<void> => {
+    const readForm = (): TicketForm => withKnownCar(formRef.current, known);
+    const fill: RegistryFill | null = await findRegistryFill(typed, readForm);
+    if (fill === null) {
+      return;
+    }
+
+    setForm((prev: TicketForm): TicketForm => applyRegistryFill(prev, fill));
+    setRegistryFill(fill);
+  }, []);
+
+  /**
+   * If the plate changed, the registry values on the form describe another car.
+   * Thus we remove them before we ask about the new plate.
+   */
+  const dropEarlierRegistryFill = useCallback((typed: string): void => {
+    if (registryFill === null || isRegistryFillOf(registryFill, typed)) {
+      return;
+    }
+
+    /**
+     * The steps below read the form before the next render.
+     * Thus the copy in the ref gets the change now.
+     */
+    formRef.current = dropRegistryFill(formRef.current, registryFill);
+    setForm((prev: TicketForm): TicketForm => dropRegistryFill(prev, registryFill));
+    setRegistryFill(null);
+  }, [registryFill]);
+
   /** A plate typed by hand that is already on file is that car, with that
    *  car's details — one plate, one description (2026-11-04). Fills what is
    *  still blank and leaves alone what was typed; the database does the same
@@ -279,23 +326,22 @@ export function useNewTicket({
     setOwnerChoices([]);
     if (!isConfigured || !form.licensePlate.trim()) return;
     const typed = form.licensePlate;
-    void ownersOfPlate(typed).then((owners) => {
-      const known = owners[0]?.vehicle;
-      const now = formRef.current;
-      // Typed over while the answer was on its way: it is about another plate.
-      if (!known || now.licensePlate !== typed) return;
-      setForm((prev) => ({
-        ...prev,
-        manufacturer: prev.manufacturer || known.manufacturer || '',
-        model: prev.model || known.model || '',
-        year: prev.year || known.year || '',
-        vehicleCode: prev.vehicleCode || known.vehicle_code || '',
-      }));
-      if (now.customerId || now.customerName.trim() || now.customerPhone.trim()) return;
-      if (owners.length === 1) fillCustomer(owners[0].customer);
-      else setOwnerChoices(owners);
-    }).catch(() => {});
-  }, [fillCustomer, form.licensePlate]);
+    dropEarlierRegistryFill(typed);
+    void ownersOfPlate(typed)
+      .then((owners): Vehicle | undefined => {
+        const known = owners[0]?.vehicle;
+        const now = formRef.current;
+        // Typed over while the answer was on its way: it is about another plate.
+        if (!known || now.licensePlate !== typed) return known;
+        setForm((prev) => withKnownCar(prev, known));
+        if (now.customerId || now.customerName.trim() || now.customerPhone.trim()) return known;
+        if (owners.length === 1) fillCustomer(owners[0].customer);
+        else setOwnerChoices(owners);
+        return known;
+      })
+      .catch((): undefined => undefined)
+      .then((known: Vehicle | undefined): Promise<void> => fillFromRegistry(typed, known));
+  }, [dropEarlierRegistryFill, fillCustomer, fillFromRegistry, form.licensePlate]);
 
   const pickOwner = useCallback((o: PlateOwner) => fillCustomer(o.customer), [fillCustomer]);
 
@@ -338,7 +384,22 @@ export function useNewTicket({
      through with a customer name and nothing else, and since the customer is
      resolved by ת״ז then phone, every such ticket minted another copy of the
      same person. See missingRequired for what each of them is for. */
-  const missing = useMemo(() => missingRequired(form), [form]);
+  /**
+   * The rule is in @garage/shared, and it reads the kind of the ticket.
+   * A business with both modules has no kind until the person selects one.
+   * The page does not show the form then, so the mechanics rule is a safe stand-in.
+   */
+  const formKind: TicketKind = kind ?? TicketKind.Mechanics;
+  const missing = useMemo(
+    (): RequiredField[] => missingRequiredFields(form, formKind),
+    [form, formKind],
+  );
+
+  /** The page marks a field as required only when the kind of this ticket needs it. */
+  const isRequired = useCallback(
+    (field: RequiredField): boolean => isRequiredField(formKind, field),
+    [formKind],
+  );
 
   /* Which fields have earned the right to be shown as wrong.
      A form that turns red before it has been filled in is telling somebody off
@@ -469,7 +530,8 @@ export function useNewTicket({
       k: key,
       st: 'todo',
       type: form.type,
-      epic: form.epic,
+      ...(kind !== null && { kind }),
+      epic: workCategoryOf(form, formKind),
       prio: form.priority,
       pts: form.points,
       who: form.technician,
@@ -514,7 +576,7 @@ export function useNewTicket({
     onDirtyChange?.(false);
     onDone();
     return true;
-  }, [appointmentId, canSave, form, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
+  }, [appointmentId, canSave, form, formKind, kind, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
 
   /** "Open another one" — the question is answered, save as asked. */
   const confirmOpenAnother = useCallback(() => {
@@ -535,8 +597,10 @@ export function useNewTicket({
     matches, plateMatches, showMatches, setShowMatches,
     vehicleChoices, pickCustomer, pickVehicle, pickPlate, fillKnownPlate,
     ownerChoices, pickOwner,
+    isFromRegistry: isRegistryFillOf(registryFill, form.licensePlate),
     openTickets, askOpenTicket, setAskOpenTicket, confirmOpenAnother, goToOpenTicket,
-    totals, canSave, missing, invalid, touch,
+    totals, canSave, missing, invalid, touch, isRequired,
     conflict, idConflict, adoptConflict, adoptIdConflict, submit,
+    kind, setKind,
   };
 }

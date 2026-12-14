@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { OnboardingInput } from '../types.ts';
-import { letterheadColumns, PELECARD_TEST_TERMINAL, terminalProblem, validateOnboarding } from './rules.ts';
+import {
+  DEFAULT_MODULES, hasAnyModule, isDefaultModules, letterheadColumns, moduleColumns, PELECARD_TEST_TERMINAL,
+  terminalProblem, validateOnboarding,
+} from './rules.ts';
 
 const base = (over: Partial<OnboardingInput> = {}): OnboardingInput => ({
   env: 'staging',
   confirmEnv: 'staging',
-  garage: { name: 'מוסך הרצל', letterhead: {}, seedCatalog: false },
+  garage: {
+    name: 'מוסך הרצל',
+    modules: DEFAULT_MODULES,
+    letterhead: {},
+    seedCatalog: false,
+  },
   admin: { email: 'avi@example.com', password: '' },
   invoicing: null,
   bookkeeping: null,
@@ -31,7 +39,12 @@ describe('validateOnboarding', () => {
 
   it('needs a name and a real email', () => {
     const errors = validateOnboarding(base({
-      garage: { name: '  ', letterhead: {}, seedCatalog: false },
+      garage: {
+        name: '  ',
+        modules: DEFAULT_MODULES,
+        letterhead: {},
+        seedCatalog: false,
+      },
       admin: { email: 'not-an-email', password: '' },
     }));
     expect(errors).toEqual({ 'garage.name': 'required', 'admin.email': 'email' });
@@ -80,6 +93,40 @@ describe('terminalProblem', () => {
     expect(terminalProblem('local', '1234567', { ...none, realTerminal: true })).toBeNull();
     expect(terminalProblem('staging', PELECARD_TEST_TERMINAL, none)).toBeNull();
     expect(terminalProblem('production', '1234567', none)).toBeNull();
+  });
+});
+
+describe('the modules of a new garage', () => {
+  const withModules = (hasMechanics: boolean, hasBodyShop: boolean): OnboardingInput => base({
+    garage: {
+      name: 'פחחות הרצל',
+      modules: { hasMechanics, hasBodyShop },
+      letterhead: {},
+      seedCatalog: false,
+    },
+  });
+
+  it('accepts mechanics only, a body shop only, and both', () => {
+    expect(validateOnboarding(withModules(true, false))).toEqual({});
+    expect(validateOnboarding(withModules(false, true))).toEqual({});
+    expect(validateOnboarding(withModules(true, true))).toEqual({});
+  });
+
+  it('refuses a garage with no module', () => {
+    expect(validateOnboarding(withModules(false, false))).toEqual({ 'garage.modules': 'needsModule' });
+    expect(hasAnyModule({ hasMechanics: false, hasBodyShop: false })).toBe(false);
+  });
+
+  it('gives mechanics only as the default, the same as the database', () => {
+    expect(DEFAULT_MODULES).toEqual({ hasMechanics: true, hasBodyShop: false });
+    expect(isDefaultModules({ hasMechanics: true, hasBodyShop: false })).toBe(true);
+    expect(isDefaultModules({ hasMechanics: true, hasBodyShop: true })).toBe(false);
+    expect(isDefaultModules({ hasMechanics: false, hasBodyShop: true })).toBe(false);
+  });
+
+  it('names the two columns on garages', () => {
+    expect(moduleColumns({ hasMechanics: false, hasBodyShop: true }))
+      .toEqual({ has_mechanics: false, has_body_shop: true });
   });
 });
 

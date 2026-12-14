@@ -17,6 +17,7 @@
 
 import type { Session, User } from '@supabase/supabase-js';
 import { getClient } from './client';
+import { MECHANICS_ONLY, type GarageModules } from './ticketKind';
 import type { Worker } from './types';
 
 /** What a member may do in their garage. Two, and only the one distinction:
@@ -35,6 +36,8 @@ export interface Garage {
    *  it is set — a garage that has filled in none of them gets the header it
    *  had before these existed, which is its name alone. */
   letterhead?: Letterhead;
+  /** The modules of the business. Absent on a database from before the modules existed. */
+  modules?: GarageModules;
 }
 
 /** Per-garage, and only ever read from the signed-in garage's own row. A
@@ -146,6 +149,15 @@ export const signedInAs = (
  *  because a value a client can read is a value a client can lie about. */
 export const isGarageAdmin = (): boolean => currentGarage?.role === 'admin';
 
+/**
+ * The modules of the signed-in business.
+ * The screens ask this one function, and do not read the flags by themselves.
+ * Only the admin tool changes the modules. The app reads them again at the next sign-in.
+ */
+export function garageModules(): GarageModules {
+  return currentGarage?.modules ?? MECHANICS_ONLY;
+}
+
 /** The garage's display name. Falls back to the generic word rather than to
  *  some other garage's name — wrong is worse than plain on a customer's quote. */
 export const garageName = (): string => currentGarage?.name?.trim() || 'מוסך';
@@ -221,6 +233,7 @@ export const listMyGarages = async (): Promise<Garage[]> => {
       // not heard of must not read as admin.
       role: r.role === 'admin' ? 'admin' : 'member',
       ...(letterhead ? { letterhead } : {}),
+      modules: readModules(r),
     };
   });
 };
@@ -247,6 +260,17 @@ const readLetterhead = (r: MyGaragesRow): Letterhead | undefined => {
   return Object.values(lh).some(Boolean) ? lh : undefined;
 };
 
+/**
+ * The modules of the business, as stored.
+ * A database from before the modules existed returns no flags. Such a business is a mechanics garage.
+ */
+function readModules(row: MyGaragesRow): GarageModules {
+  return {
+    hasMechanics: row.has_mechanics ?? MECHANICS_ONLY.hasMechanics,
+    hasBodyShop: row.has_body_shop ?? MECHANICS_ONLY.hasBodyShop,
+  };
+}
+
 /** The row shape of public.my_garages(). Every letterhead column is optional
  *  here too: an app running against a database that predates them gets
  *  undefined rather than a crash. */
@@ -262,6 +286,8 @@ interface MyGaragesRow {
   fax?: string | null;
   license_no?: string | null;
   tax_id?: string | null;
+  has_mechanics?: boolean | null;
+  has_body_shop?: boolean | null;
 }
 
 /* ---------- what the apps render, decided once ----------

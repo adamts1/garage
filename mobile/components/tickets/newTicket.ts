@@ -12,14 +12,15 @@
 import {
   addressLabel,
   carLabel,
+  defaultWorkCategory,
   intakeFlags,
-  isUsablePhone,
   nextTicketNumbers,
   plateKey,
   subtasksFromWorks,
   titleFromWorks,
   worksSummary,
   EMPTY_FIELD,
+  TicketKind,
   type Ticket,
   type TicketWork,
   type Vehicle,
@@ -74,31 +75,6 @@ export const IDENTITY_FIELDS = new Set<keyof TicketForm>([
   'idNumber',
 ]);
 
-/* A union rather than a list of strings, so `create.required.<field>` is
-   exhaustive at compile time. The i18n key test cannot see keys built at
-   runtime; this is what covers them instead. */
-export type RequiredField =
-  | 'customerName'
-  | 'customerPhone'
-  | 'licensePlate'
-  | 'manufacturer'
-  | 'km'
-  | 'keyReceived';
-
-/* Same rule as the web form (useNewTicket.missingRequired). The phone is what
-   create_ticket resolves the customer by, so a ticket saved without one opens a
-   new customer record every visit. */
-export function missingFields(form: TicketForm): RequiredField[] {
-  const missing: RequiredField[] = [];
-  if (!form.customerName.trim()) missing.push('customerName');
-  if (!isUsablePhone(form.customerPhone)) missing.push('customerPhone');
-  if (!form.licensePlate.trim()) missing.push('licensePlate');
-  if (!form.manufacturer.trim()) missing.push('manufacturer');
-  if (!form.km.trim()) missing.push('km');
-  if (!form.keyReceived) missing.push('keyReceived');
-  return missing;
-}
-
 /** Nothing said yet about who the customer is — the only time a known plate
  *  may fill them in. */
 export function isCustomerBlank(form: TicketForm): boolean {
@@ -121,12 +97,18 @@ export function buildNewTicket({
   works,
   existing,
   now = new Date(),
+  kind,
 }: {
   form: TicketForm;
   works: TicketWork[];
   /** Everything currently in the store, for the temporary GAR-/W- numbers. */
   existing: Ticket[];
   now?: Date;
+  /**
+   * The kind that the person selected, or the kind of the only module of the business.
+   * The database refuses a kind whose module is off.
+   */
+  kind?: TicketKind;
 }): Ticket {
   const { key, job } = nextTicketNumbers(existing);
 
@@ -135,7 +117,12 @@ export function buildNewTicket({
     job,
     st: 'todo',
     type: 'job',
-    epic: 'service',
+    ...(kind !== undefined && { kind }),
+    /**
+     * The form has no field for the work category, so the ticket gets the category of its kind.
+     * A ticket with no kind is a mechanics ticket in each business that an old build can serve.
+     */
+    epic: defaultWorkCategory(kind ?? TicketKind.Mechanics),
     prio: 'med',
     pts: 3,
     /* Nobody, not 'dk'. That code was one of four mechanics hardcoded in

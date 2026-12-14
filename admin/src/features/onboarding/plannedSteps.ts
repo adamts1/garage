@@ -1,4 +1,4 @@
-import type { OnboardingInput, OnboardingStepId } from '../../api/types';
+import type { GarageModules, OnboardingInput, OnboardingStepId } from '../../api/types';
 
 export interface PlannedStep {
   id: OnboardingStepId;
@@ -7,11 +7,26 @@ export interface PlannedStep {
   values?: Record<string, string | number>;
 }
 
+/**
+ * The text key of the garage step. The text names the modules of the new business,
+ * so the person sees them before the submit.
+ */
+function garageStepKey(modules: GarageModules): string {
+  if (modules.hasMechanics && modules.hasBodyShop) {
+    return 'garageBoth';
+  }
+  if (modules.hasBodyShop) {
+    return 'garageBodyShop';
+  }
+
+  return 'garage';
+}
+
 /** The steps a submit will run, in the order the server runs them (see
  *  onboardGarage in packages/ops) — said before anything is written. */
 export function plannedSteps(input: OnboardingInput): PlannedStep[] {
   const steps: PlannedStep[] = [
-    { id: 'garage', key: 'garage', values: { name: input.garage.name || '—' } },
+    { id: 'garage', key: garageStepKey(input.garage.modules), values: { name: input.garage.name || '—' } },
     { id: 'user', key: 'user', values: { email: input.admin.email || '—' } },
     { id: 'membership', key: 'membership' },
   ];
