@@ -1,8 +1,9 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, isArchived, isCancelled, money, VAT, waLink, waMessage, waNumber, workerChip,
+  assignableWorkers, cardPaymentReference, COLUMNS, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
+  waNumber, workerChip,
   type Ticket, type TicketPhoto, type Worker, type WorkerMap,
 } from '@garage/shared';
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
@@ -34,11 +35,30 @@ export interface TicketPageProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-const STEPS = [
+interface TicketStep {
+  id: string;
+  label: string;
+}
+
+const STEPS: TicketStep[] = [
   { id: 'tp-details', label: 'ticket.steps.details' },
   { id: 'tp-works', label: 'ticket.steps.works' },
   { id: 'tp-summary', label: 'ticket.steps.summary' },
 ];
+
+const PHOTOS_STEP: TicketStep = { id: 'tp-photos', label: 'ticket.steps.photos' };
+
+/**
+ * The steps at the top of the page, in the order of the sections below them.
+ * A body-shop ticket has the photos first, and thus a step for them at the start.
+ */
+function ticketSteps(isPhotosFirst: boolean): TicketStep[] {
+  if (isPhotosFirst) {
+    return [PHOTOS_STEP, ...STEPS];
+  }
+
+  return STEPS;
+}
 
 const scrollTo = (id: string) =>
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -93,7 +113,10 @@ export default function TicketPage({
      press save the two are allowed to differ. */
   const draft = page.draft;
 
-  const [step, setStep] = useState('tp-details');
+  /** The kind of a ticket never changes, so the order of the page is the same for its whole life. */
+  const isPhotosFirst: boolean = hasPhotosFirst(ticket.kind);
+  const steps: TicketStep[] = ticketSteps(isPhotosFirst);
+  const [step, setStep] = useState<string>(steps[0].id);
   const [lightbox, setLightbox] = useState<TicketPhoto | null>(null);
   const [switching, setSwitching] = useState(false);
 
@@ -147,6 +170,41 @@ export default function TicketPage({
      either: the ticket says what it says until somebody changes it. */
   const assignable = assignableWorkers(workers);
   const assigneeGone = Boolean(draft.who) && !assignable.some((w) => w.code === draft.who);
+
+  /**
+   * The photos of the ticket. The section is the same on each kind of ticket.
+   * Only its place on the page changes: first on a body-shop ticket, after the works on a mechanics ticket.
+   */
+  const photosSection: ReactNode = (
+    <section className="card" id="tp-photos">
+      <div className="tp-works-head">
+        <h3 className="card-title"><IconPhoto /> {t('ticket.photos')}</h3>
+        <span className="card-count">{t('ticket.photoCount', { count: photos.length })}</span>
+      </div>
+
+      {photos.length === 0 ? (
+        <p className="photo-empty">{t('ticket.noPhotos')}</p>
+      ) : (
+        <div className="photo-grid">
+          {photos.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="photo-cell"
+              onClick={() => setLightbox(p)}
+              title={p.caption || p.createdAt}
+            >
+              <img
+                src={p.url}
+                alt={p.caption || t('ticket.photoAlt', { key: ticket.k })}
+                loading="lazy"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <div className="tp" ref={rootRef}>
@@ -208,7 +266,7 @@ export default function TicketPage({
         </div>
 
         <nav className="tabs tp-tabs">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <button
               key={s.id}
               type="button"
@@ -240,6 +298,8 @@ export default function TicketPage({
       <fieldset className="tp-grid tp-frozen" disabled={cancelled}>
         {/* ------- main column ------- */}
         <div className="tp-main">
+          {isPhotosFirst && photosSection}
+
           <div className="tp-row" id="tp-details">
             <section className="card">
               <h3 className="card-title"><IconCar /> {t('ticket.vehicle')}</h3>
@@ -393,34 +453,7 @@ export default function TicketPage({
             )}
           </section>
 
-          <section className="card" id="tp-photos">
-            <div className="tp-works-head">
-              <h3 className="card-title"><IconPhoto /> {t('ticket.photos')}</h3>
-              <span className="card-count">{t('ticket.photoCount', { count: photos.length })}</span>
-            </div>
-
-            {photos.length === 0 ? (
-              <p className="photo-empty">{t('ticket.noPhotos')}</p>
-            ) : (
-              <div className="photo-grid">
-                {photos.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="photo-cell"
-                    onClick={() => setLightbox(p)}
-                    title={p.caption || p.createdAt}
-                  >
-                    <img
-                      src={p.url}
-                      alt={p.caption || t('ticket.photoAlt', { key: ticket.k })}
-                      loading="lazy"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          {!isPhotosFirst && photosSection}
 
           <div className="tp-row">
             <section className="card">

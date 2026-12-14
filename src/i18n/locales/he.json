@@ -640,6 +640,7 @@
     "closedWithBalance": "הכרטיס נסגר עם יתרה פתוחה · {{total}}",
     "partPaymentTaken": "נקלט תשלום חלקי · {{method}} · {{amount}} · נותרו {{left}}",
     "steps": {
+      "photos": "תמונות",
       "details": "פרטי לקוח ורכב",
       "works": "עבודות ופריטים",
       "summary": "סיכום וסגירה"

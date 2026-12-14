@@ -26,6 +26,7 @@ import {
   idNumberConflict,
   isRegistryFillOf,
   isUsablePhone,
+  missingRequiredFields,
   money,
   onlyOpenableKind,
   openableKinds,
@@ -34,6 +35,7 @@ import {
   phoneConflict,
   searchCustomers,
   subscribeToTable,
+  TicketKind,
   ticketsOnCarFor,
   ticketsBilled,
   worksSummary,
@@ -44,8 +46,8 @@ import type {
   GarageModules,
   PlateOwner,
   RegistryFill,
+  RequiredField,
   Ticket,
-  TicketKind,
   TicketWork,
   Vehicle,
 } from '@garage/shared';
@@ -64,7 +66,6 @@ import {
   IDENTITY_FIELDS,
   isCustomerBlank,
   isDirty,
-  missingFields,
   type TicketForm,
 } from './newTicket';
 
@@ -304,7 +305,12 @@ export default function TicketCreate({
     ownerId: form.customerId,
   });
 
-  const missing = missingFields(form);
+  /**
+   * The rule is in @garage/shared, and it reads the kind of the ticket.
+   * A business with both modules has no kind until the person selects one.
+   * The screen does not show the form then, so the mechanics rule is a safe stand-in.
+   */
+  const missing: RequiredField[] = missingRequiredFields(form, kind ?? TicketKind.Mechanics);
   const canSave = missing.length === 0 && !idConflict;
   const total = worksSummary(works).total;
 

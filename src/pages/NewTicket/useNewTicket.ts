@@ -10,7 +10,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isConfigured } from '../../lib/supabase';
 import { useServerAnswer } from '../../lib/useServerAnswer';
-import { garageModules, onlyOpenableKind, type TicketKind } from '@garage/shared';
+import {
+  defaultWorkCategory, garageModules, isRequiredField, missingRequiredFields, onlyOpenableKind, TicketKind,
+  type RequiredField, type WorkCategory,
+} from '@garage/shared';
 
 /* How many customers one search brings back to pick the shortcut list from.
    More than the list shows, because one page is split three ways: by name or
@@ -97,33 +100,16 @@ const IDENTITY_FIELDS = new Set<keyof TicketForm>(['customerName', 'customerPhon
 /** dd/mm/yyyy from the date input's yyyy-mm-dd. */
 export const toDueDate = (iso: string) => (iso ? iso.split('-').reverse().join('/') : '-');
 
-/** The fields a ticket may not be saved without, in the order they appear on
- *  the form.
- *
- *  Each earns its place. The phone is what identifies the customer on the next
- *  visit — see create_ticket's resolution — so a ticket without one opens a
- *  brand new customer record every time. The plate is the same story for the
- *  car. The maker and the kilometres are what a service history is worth
- *  anything without: a row of plates with no model and no reading cannot say
- *  when a car was last serviced or at what mileage. And the key is the one
- *  physical thing the garage takes custody of.
- *
- *  Required here rather than at the server, which still accepts a bare ticket
- *  for the tests and the older callers. */
-export type RequiredField =
-  | 'customerName' | 'customerPhone' | 'licensePlate' | 'manufacturer' | 'km' | 'keyReceived';
+/**
+ * The new-ticket form has no field for the work category.
+ * Thus a form that still has the category of a blank form gets the category of its kind.
+ */
+function workCategoryOf(form: TicketForm, kind: TicketKind): WorkCategory {
+  if (form.epic !== emptyForm.epic) {
+    return form.epic;
+  }
 
-export function missingRequired(form: TicketForm): RequiredField[] {
-  const missing: RequiredField[] = [];
-  if (!form.customerName.trim()) missing.push('customerName');
-  if (!isUsablePhone(form.customerPhone)) missing.push('customerPhone');
-  if (!form.licensePlate.trim()) missing.push('licensePlate');
-  if (!form.manufacturer.trim()) missing.push('manufacturer');
-  // The field strips to digits as it is typed, so anything left is a reading.
-  if (!form.km.trim()) missing.push('km');
-  // Not "answered" — ticked. The car does not come in without its key.
-  if (!form.keyReceived) missing.push('keyReceived');
-  return missing;
+  return defaultWorkCategory(kind);
 }
 
 /**
@@ -398,7 +384,22 @@ export function useNewTicket({
      through with a customer name and nothing else, and since the customer is
      resolved by ת״ז then phone, every such ticket minted another copy of the
      same person. See missingRequired for what each of them is for. */
-  const missing = useMemo(() => missingRequired(form), [form]);
+  /**
+   * The rule is in @garage/shared, and it reads the kind of the ticket.
+   * A business with both modules has no kind until the person selects one.
+   * The page does not show the form then, so the mechanics rule is a safe stand-in.
+   */
+  const formKind: TicketKind = kind ?? TicketKind.Mechanics;
+  const missing = useMemo(
+    (): RequiredField[] => missingRequiredFields(form, formKind),
+    [form, formKind],
+  );
+
+  /** The page marks a field as required only when the kind of this ticket needs it. */
+  const isRequired = useCallback(
+    (field: RequiredField): boolean => isRequiredField(formKind, field),
+    [formKind],
+  );
 
   /* Which fields have earned the right to be shown as wrong.
      A form that turns red before it has been filled in is telling somebody off
@@ -530,7 +531,7 @@ export function useNewTicket({
       st: 'todo',
       type: form.type,
       ...(kind !== null && { kind }),
-      epic: form.epic,
+      epic: workCategoryOf(form, formKind),
       prio: form.priority,
       pts: form.points,
       who: form.technician,
@@ -575,7 +576,7 @@ export function useNewTicket({
     onDirtyChange?.(false);
     onDone();
     return true;
-  }, [appointmentId, canSave, form, kind, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
+  }, [appointmentId, canSave, form, formKind, kind, onDirtyChange, onDone, openTickets.length, setTickets, tickets, totals.total, works]);
 
   /** "Open another one" — the question is answered, save as asked. */
   const confirmOpenAnother = useCallback(() => {
@@ -598,7 +599,7 @@ export function useNewTicket({
     ownerChoices, pickOwner,
     isFromRegistry: isRegistryFillOf(registryFill, form.licensePlate),
     openTickets, askOpenTicket, setAskOpenTicket, confirmOpenAnother, goToOpenTicket,
-    totals, canSave, missing, invalid, touch,
+    totals, canSave, missing, invalid, touch, isRequired,
     conflict, idConflict, adoptConflict, adoptIdConflict, submit,
     kind, setKind,
   };

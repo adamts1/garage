@@ -7,6 +7,8 @@
  * Thus a business with both modules needs no special code.
  */
 
+import type { EPICS } from './types';
+
 /**
  * The kind of a ticket. The value is equal to tickets.kind in the database.
  * This is not the ticket type (job, diag, part, quote, test).
@@ -14,6 +16,31 @@
 export enum TicketKind {
   Mechanics = 'mechanics',
   BodyShop = 'body_shop',
+}
+
+/** A work category of a ticket. The value is equal to tickets.epic in the database. */
+export type WorkCategory = keyof typeof EPICS;
+
+/**
+ * The work category that a new ticket of each kind starts with.
+ * The new-ticket forms have no field for the category, so this is the category that the ticket gets.
+ */
+const DEFAULT_CATEGORY: Record<TicketKind, WorkCategory> = {
+  [TicketKind.Mechanics]: 'service',
+  [TicketKind.BodyShop]: 'body',
+};
+
+export function defaultWorkCategory(kind: TicketKind): WorkCategory {
+  return DEFAULT_CATEGORY[kind];
+}
+
+/**
+ * The work on a body-shop ticket starts from the photos of the damage.
+ * Thus the ticket screens show the photos first for that kind.
+ * A ticket with no kind is from before the kinds existed, and it is a mechanics ticket.
+ */
+export function hasPhotosFirst(kind: TicketKind | undefined): boolean {
+  return kind === TicketKind.BodyShop;
 }
 
 /** The modules of a business, as public.my_garages() returns them. */
