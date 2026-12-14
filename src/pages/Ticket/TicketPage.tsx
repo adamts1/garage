@@ -1,7 +1,7 @@
 import {
   assignableWorkers, cardPaymentReference, COLUMNS, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
   waNumber, workerChip,
-  type Ticket, type TicketPhoto, type Worker, type WorkerMap,
+  type Ticket, type Worker, type WorkerMap,
 } from '@garage/shared';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,10 +9,11 @@ import { Link } from 'react-router-dom';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
 import { FinalPrice } from '../../features/ticket/FinalPrice/FinalPrice';
 import { isClosed, isSettled, ticketTotals } from '../../features/ticket/ticketTotals';
+import { PhotosSection } from '../../features/ticketPhotos';
 import { WorksStep } from '../../features/works';
 import {
   IconCar, IconCard, IconChat, IconCheck, IconClock, IconCustomers,
-  IconDoc, IconEye, IconEyeOff, IconPhoto, IconPrint, IconTrash, IconWhatsapp, IconWrench,
+  IconDoc, IconEye, IconEyeOff, IconPrint, IconTrash, IconWhatsapp, IconWrench,
 } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, printTicket, warnIfBlocked } from '../../lib/print';
@@ -117,7 +118,6 @@ export default function TicketPage({
   const isPhotosFirst: boolean = hasPhotosFirst(ticket.kind);
   const steps: TicketStep[] = ticketSteps(isPhotosFirst);
   const [step, setStep] = useState<string>(steps[0].id);
-  const [lightbox, setLightbox] = useState<TicketPhoto | null>(null);
   const [switching, setSwitching] = useState(false);
 
   /* The summary rail pins right under the sticky header and the step links
@@ -176,34 +176,7 @@ export default function TicketPage({
    * Only its place on the page changes: first on a body-shop ticket, after the works on a mechanics ticket.
    */
   const photosSection: ReactNode = (
-    <section className="card" id="tp-photos">
-      <div className="tp-works-head">
-        <h3 className="card-title"><IconPhoto /> {t('ticket.photos')}</h3>
-        <span className="card-count">{t('ticket.photoCount', { count: photos.length })}</span>
-      </div>
-
-      {photos.length === 0 ? (
-        <p className="photo-empty">{t('ticket.noPhotos')}</p>
-      ) : (
-        <div className="photo-grid">
-          {photos.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="photo-cell"
-              onClick={() => setLightbox(p)}
-              title={p.caption || p.createdAt}
-            >
-              <img
-                src={p.url}
-                alt={p.caption || t('ticket.photoAlt', { key: ticket.k })}
-                loading="lazy"
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
+    <PhotosSection ticket={ticket} photos={photos} onChanged={page.reloadPhotos} canEdit={!cancelled} />
   );
 
   return (
@@ -814,21 +787,6 @@ export default function TicketPage({
           </section>
         </aside>
       </fieldset>
-
-      {lightbox && (
-        <div
-          className="photo-lightbox"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLightbox(null)}
-        >
-          <img src={lightbox.url} alt={lightbox.caption || t('ticket.photoAltPlain')} />
-          <div className="photo-lightbox-bar" onClick={(e) => e.stopPropagation()}>
-            <span>{lightbox.caption || lightbox.createdAt}</span>
-            <button className="btn ghost" onClick={() => setLightbox(null)}>{t('common.close')}</button>
-          </div>
-        </div>
-      )}
 
       {/* The save button used to scroll the page to the works table. Nothing on
           this screen saved anything, because everything already had. */}

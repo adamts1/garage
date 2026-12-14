@@ -143,7 +143,15 @@
       "deleteFailedBody": "לא ניתן למחוק את התמונה.",
       "limitTitle": "הגעת למגבלת התמונות",
       "limitBody": "ניתן לצרף עד {{count}} תמונות לכרטיס. מחק תמונה קיימת כדי להוסיף אחרת.",
-      "limitHint": "עד {{count}} תמונות לכרטיס"
+      "limitHint": "עד {{count}} תמונות לכרטיס",
+      "stage": {
+        "damage": "תמונות נזק",
+        "repair": "תמונות לאחר תיקון"
+      },
+      "stageChip": "{{title}} ({{count}}/{{limit}})",
+      "stageLimitHint": "עד {{count}} תמונות בכל קבוצה",
+      "stageLimitBody": "ניתן לצרף עד {{count}} תמונות בקבוצה הזו. מחק תמונה קיימת כדי להוסיף אחרת.",
+      "emptyStage": "אין תמונות בקבוצה הזו"
     },
     "whatsapp": {
       "quote": "שלח הצעה לאישור הלקוח",

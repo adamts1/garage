@@ -74,10 +74,10 @@ export default function TicketEditor({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { tickets, loading, saveTicket, cancelTicket, restoreFromArchive } = useTicketsStore();
-  const photos = useTicketPhotos(ticketKey);
-  const workers = useGarageWorkers();
-
   const ticket = tickets.find((x) => x.k === ticketKey);
+
+  const photos = useTicketPhotos(ticketKey, ticket?.kind);
+  const workers = useGarageWorkers();
 
   const [draft, setDraft] = useState<Ticket | null>(null);
   const [saving, setSaving] = useState(false);
@@ -455,7 +455,7 @@ export default function TicketEditor({
               vehicleLocked={billed}
             />
           )}
-          {tab === 'photos' && <PhotosTab photos={photos} />}
+          {tab === 'photos' && <PhotosTab photos={photos} kind={draft.kind} />}
           {tab === 'history' && (
             <ChecklistTab subtasks={draft.subtasks} done={draft.done} onToggle={toggleSubtask} />
           )}

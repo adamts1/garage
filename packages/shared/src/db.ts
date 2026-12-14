@@ -8,7 +8,10 @@ import type { Ticket, Worker } from './types';
 import { clampDiscount, type PartRow, type TicketWork, type WorkDef } from './catalog';
 import { fetchAll, pageRange, PAGE_SIZE, type Page } from './paging';
 import { watchChanges } from './realtime';
-import { ticketKindOf } from './ticketKind';
+import {
+  hasPhotoStages, MECHANICS_PHOTO_LIMIT, photoLimit, PhotoStage, photoStageOf,
+} from './photoRules';
+import { ticketKindOf, type TicketKind } from './ticketKind';
 import type { LearnedVehicleModel } from './vehicleCatalog';
 
 /* ---------------- a code that is already taken ----------------
@@ -966,7 +969,11 @@ export const PHOTO_BUCKET = 'ticket-photos';
    The database enforces this on insert (ticket_photos_limit). This constant is
    what lets the phone say so before the upload rather than after it, and what
    keeps the message builder and the camera button agreeing on one number. */
-export const PHOTO_LIMIT = 2;
+/**
+ * This is the limit of a mechanics ticket. The limit of a ticket depends on its kind:
+ * ask photoLimit() in photoRules.ts, which holds all the photo numbers.
+ */
+export const PHOTO_LIMIT = MECHANICS_PHOTO_LIMIT;
 
 /* Long enough that a board left open across a shift does not fill with broken
    images, short enough that a URL copied out of devtools is not a permanent
@@ -983,6 +990,8 @@ export interface TicketPhoto {
   shareUrl: string;
   caption: string;
   createdAt: string;
+  /** The group of the photo. Only a body-shop ticket shows the two groups. */
+  stage: PhotoStage;
 }
 
 /* The customer-facing link for a photo.
@@ -1028,13 +1037,18 @@ const rowToPhoto = (r: any, url: string): TicketPhoto => ({
   shareUrl: photoShareUrl(r.share_code),
   caption: r.caption ?? '',
   createdAt: r.created_at ? new Date(r.created_at).toLocaleDateString('he-IL') : '',
+  stage: photoStageOf(r.stage),
 });
 
 /** A ticket's photos, oldest first. One query, then one batched signing call. */
 export const listTicketPhotos = async (key: string): Promise<TicketPhoto[]> => {
   const { data, error } = await getClient()
     .from('ticket_photos')
-    .select('id, path, share_code, caption, created_at, tickets!inner(key)')
+    /**
+     * All the columns, and not a list of names. A database from before the
+     * stages has no `stage` column, and a list that names it fails there.
+     */
+    .select('*, tickets!inner(key)')
     .eq('tickets.key', key)
     .order('created_at');
   if (error) throw error;
@@ -1089,23 +1103,78 @@ const currentGarageId = async (): Promise<string> => {
  * database's own refusal (ticket_photos_limit) reaches us as English prose from
  * Postgres, and a UI that greps error text is a UI that breaks on a rewording. */
 export class PhotoLimitError extends Error {
-  readonly limit = PHOTO_LIMIT;
-  constructor() {
-    super(`a ticket may hold at most ${PHOTO_LIMIT} photos`);
+  /** The limit of the group that is full: the limit of the kind and the stage of the ticket. */
+  readonly limit: number;
+
+  constructor(limit: number = MECHANICS_PHOTO_LIMIT) {
+    super(`${PHOTO_LIMIT_REFUSAL} ${limit} photos`);
     this.name = 'PhotoLimitError';
+    this.limit = limit;
   }
 }
 
+/**
+ * The start of each refusal of the trigger enforce_ticket_photo_limit.
+ * The text after it depends on the kind of the ticket and on the stage.
+ */
+const PHOTO_LIMIT_REFUSAL = 'a ticket may hold at most';
+
+function hasPhotoLimitRefusal(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('message' in error)) {
+    return false;
+  }
+
+  return typeof error.message === 'string' && error.message.includes(PHOTO_LIMIT_REFUSAL);
+}
+
+/**
+ * True for the check before the upload, and for the refusal of the trigger.
+ * The trigger refuses a photo that passed the check: a second device that
+ * uploads at the same moment, or a caller that did not count.
+ */
 export const isPhotoLimitError = (e: unknown): boolean =>
-  e instanceof PhotoLimitError ||
-  // The trigger, for anything that got past the check below — a second device
-  // uploading at the same moment, or a caller that never counted at all.
-  Boolean((e as any)?.message?.includes('at most 2 photos'));
+  e instanceof PhotoLimitError || hasPhotoLimitRefusal(e);
+
+/** A photo as base64 text. The phone gives this form: it cannot make a Blob from a file. */
+export interface PhotoFileBase64 {
+  base64: string;
+  mime: string;
+  ext: string;
+}
+
+/** A photo as a Blob. The browser gives this form after it makes the photo smaller. */
+export interface PhotoFileBlob {
+  blob: Blob;
+  mime: string;
+  ext: string;
+}
+
+export type PhotoFile = PhotoFileBase64 | PhotoFileBlob;
+
+function photoBytes(file: PhotoFile): Uint8Array | Blob {
+  if ('blob' in file) {
+    return file.blob;
+  }
+
+  return decodeBase64(file.base64);
+}
+
+/** Where a new photo goes. The caller has the ticket, so it gives the kind. */
+export interface PhotoTarget {
+  /** The kind of the ticket. It decides the limit and whether the stages count alone. */
+  kind?: TicketKind;
+  /** The group of the photo. A photo with no stage is a damage photo. */
+  stage?: PhotoStage;
+}
 
 export const uploadTicketPhoto = async (
   key: string,
-  file: { base64: string; mime: string; ext: string },
+  file: PhotoFile,
+  target: PhotoTarget = {},
 ): Promise<TicketPhoto> => {
+  const stage: PhotoStage = target.stage ?? PhotoStage.Damage;
+  const limit: number = photoLimit(target.kind);
+
   /* Two waits, not three. The ticket's id and the caller's garage have nothing
      to do with each other, and asking for them one after the other put a whole
      round trip of a phone's cellular latency in front of every photo for no
@@ -1116,11 +1185,16 @@ export const uploadTicketPhoto = async (
      The trigger would catch this either way, but only once the image bytes have
      crossed the garage's wifi and been written into the bucket — and then they
      have to be deleted again. One HEAD request is cheaper than a megabyte. */
-  const { count } = await getClient()
+  let counting = getClient()
     .from('ticket_photos')
     .select('id', { count: 'exact', head: true })
     .eq('ticket_id', ticketId);
-  if ((count ?? 0) >= PHOTO_LIMIT) throw new PhotoLimitError();
+  /** A body-shop ticket counts each stage alone. Each other ticket counts all its photos. */
+  if (hasPhotoStages(target.kind)) {
+    counting = counting.eq('stage', stage);
+  }
+  const { count } = await counting;
+  if ((count ?? 0) >= limit) throw new PhotoLimitError(limit);
   // The garage prefix is what the storage policy checks. The ticket key stays
   // in the path because it is what makes an object recognisable in the
   // dashboard when something needs looking at by hand.
@@ -1128,13 +1202,17 @@ export const uploadTicketPhoto = async (
 
   const { error: upErr } = await getClient()
     .storage.from(PHOTO_BUCKET)
-    .upload(path, decodeBase64(file.base64), { contentType: file.mime, upsert: false });
+    .upload(path, photoBytes(file), { contentType: file.mime, upsert: false });
   if (upErr) throw upErr;
 
   const { data, error } = await getClient()
     .from('ticket_photos')
-    .insert({ ticket_id: ticketId, path })
-    .select('id, path, share_code, caption, created_at')
+    /**
+     * A damage photo names no stage, and the database gives the default.
+     * Thus a mechanics ticket uploads also on a database from before the stages.
+     */
+    .insert({ ticket_id: ticketId, path, ...(stage !== PhotoStage.Damage && { stage }) })
+    .select('*')
     .single();
   if (error) {
     // The row is what makes a photo visible; an object with no row is invisible junk.
