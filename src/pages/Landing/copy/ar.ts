@@ -138,6 +138,13 @@ const ar: LandingCopy = {
     garage: 'اسم الكراج',
     phone: 'الهاتف',
     submit: 'نسّقوا لي عرضًا',
+    sending: 'جارٍ الإرسال...',
+    thanks: {
+      title: 'شكرًا، وصلتنا تفاصيلكم!',
+      body: 'سنعود إليكم قريبًا لتنسيق عرض تجريبي.',
+    },
+    failed: 'لم تُرسَل التفاصيل.',
+    failedWhatsapp: 'أرسلوها عبر واتساب بنقرة',
     message: { greeting: 'مرحبًا، أودّ تنسيق عرض تجريبي لـ Garagiox', name: 'الاسم', garage: 'الكراج', phone: 'الهاتف' },
   },
   footer: {

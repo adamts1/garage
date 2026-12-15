@@ -139,6 +139,13 @@ const he = {
     garage: 'שם המוסך',
     phone: 'טלפון',
     submit: 'תאמו לי הדגמה',
+    sending: 'שולחים...',
+    thanks: {
+      title: 'תודה, קיבלנו את הפרטים!',
+      body: 'נחזור אליכם בהקדם לתיאום הדגמה.',
+    },
+    failed: 'הפרטים לא נשלחו.',
+    failedWhatsapp: 'שלחו אותם בוואטסאפ בלחיצה',
     message: { greeting: 'היי, אשמח לתאם הדגמה של Garagiox', name: 'שם', garage: 'מוסך', phone: 'טלפון' },
   },
   footer: {
