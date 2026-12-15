@@ -338,7 +338,7 @@
 .demoCopy h2 { font-size: 44px; line-height: 1.15; }
 .demoCopy p { color: #c9d3e4; font-size: 19px; }
 
-.form { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 32px; border-radius: 18px; background: #fff; color: var(--ink); }
+.form { position: relative; flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 32px; border-radius: 18px; background: #fff; color: var(--ink); }
 .form label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 15px; }
 .form input { min-height: 48px; padding: 12px 14px; border: 1px solid #cbd4e2; border-radius: 10px; font-weight: 400; text-align: right; }
 .form button:disabled { opacity: 0.6; cursor: default; }
@@ -349,8 +349,20 @@
 /**
  * The trap field stays in the page for programs, but out of sight.
  * display: none is not used, because some programs skip a field that has it.
+ * The field stays in its place in the form and is clipped to nothing.
+ * A large negative offset is not used: the page is right-to-left, so the browser
+ * lets the visitor scroll to the left, and the page becomes wider than the phone.
  */
-.trapField { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.trapField {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* ---------- faq ---------- */
 
