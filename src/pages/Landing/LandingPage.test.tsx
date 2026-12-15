@@ -22,7 +22,7 @@ describe('LandingPage', () => {
   });
 
   it('emails the demo request with the ad click id and thanks the visitor', async () => {
-    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.test/');
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.test/rest/v1/');
     window.localStorage.setItem('garagiox-landing-ad-click', JSON.stringify({
       ids: { gclid: 'click-1', gbraid: null, wbraid: null },
       savedAt: Date.now(),
