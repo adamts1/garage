@@ -1,7 +1,8 @@
 /**
  * This file loads the Google tag (gtag.js) and sends the events of the campaign.
  * Only the marketing page imports it. The app does not load the tag.
- * Without a real VITE_GOOGLE_ADS_ID the tag does not load, and each event does nothing.
+ * A built page uses the campaign account below. A Netlify variable can replace it, and an empty value turns it off.
+ * Local development (npm run dev) loads no tag, so its visits do not go into the campaign.
  */
 
 /**
@@ -27,14 +28,39 @@ declare global {
  */
 const ADS_ID_PATTERN = /^AW-\d+$/;
 
+/**
+ * The Google Ads account of the campaign and its "demo request" conversion action.
+ * The values are public: each visitor sees them in the page.
+ */
+const CAMPAIGN_ADS_ID = 'AW-18636216370';
+const CAMPAIGN_LEAD_LABEL = 'qPeRCNux7cwdELKwuLZF';
+
+/**
+ * Google Ads needs a value for each conversion. All demo requests have the same value.
+ */
+const LEAD_VALUE = 1.0;
+const LEAD_CURRENCY = 'ILS';
+
+/**
+ * A variable that the build sets wins, also when it is empty.
+ * Without a variable, only a production build uses the campaign value.
+ */
+function configuredValue(variable: string | undefined, campaignValue: string): string {
+  if (variable !== undefined) {
+    return variable.trim();
+  }
+
+  return import.meta.env.PROD ? campaignValue : '';
+}
+
 function adsId(): string | null {
-  const id: string = (import.meta.env.VITE_GOOGLE_ADS_ID ?? '').trim();
+  const id: string = configuredValue(import.meta.env.VITE_GOOGLE_ADS_ID, CAMPAIGN_ADS_ID);
 
   return ADS_ID_PATTERN.test(id) ? id : null;
 }
 
 function leadLabel(): string | null {
-  const label: string = (import.meta.env.VITE_GOOGLE_ADS_LEAD_LABEL ?? '').trim();
+  const label: string = configuredValue(import.meta.env.VITE_GOOGLE_ADS_LEAD_LABEL, CAMPAIGN_LEAD_LABEL);
 
   return label === '' ? null : label;
 }
@@ -88,6 +114,8 @@ export function trackLeadConversion(transactionId: string): void {
 
   window.gtag?.('event', 'conversion', {
     send_to: `${id}/${label}`,
+    value: LEAD_VALUE,
+    currency: LEAD_CURRENCY,
     transaction_id: transactionId,
   });
 }
