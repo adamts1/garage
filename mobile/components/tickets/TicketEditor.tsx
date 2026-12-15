@@ -23,9 +23,11 @@ import {
 import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
+import type { SaveResult } from '../../lib/useTickets';
 import { C, s } from '../../lib/theme';
 import { Button, TextPrompt } from '../ui';
 import { AppraiserCard } from './appraiser';
+import { useLeaveGuard, type RegisterLeaveGuard } from './leaveGuard';
 import { firstTab, orderedTabs, type Tab, type TabItem } from './ticketTabs';
 import { ChecklistTab } from './tabs/ChecklistTab';
 import { DetailsTab } from './tabs/DetailsTab';
@@ -66,11 +68,14 @@ export default function TicketEditor({
   ticketKey,
   onClose,
   embedded = false,
+  onLeaveGuard,
 }: {
   ticketKey: string;
   onClose: () => void;
   /** Rendered inside the tablet pane (below the index header) rather than full-screen. */
   embedded?: boolean;
+  /** The tablet gives this, so that it can ask the editor before it shows another ticket. */
+  onLeaveGuard?: RegisterLeaveGuard;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -98,6 +103,13 @@ export default function TicketEditor({
   const [isAskingCancelReason, setIsAskingCancelReason] = useState<boolean>(false);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
+  const leaveGuard = useLeaveGuard(onLeaveGuard);
+
+  /**
+   * A render that stops early has no draft, and thus nothing to lose.
+   * The full render below puts the guard back.
+   */
+  leaveGuard.current = null;
   /* Billed on the web: the vehicle, works and parts are frozen from then on.
      Asked once per ticket opened, and again after each save in case the bill
      landed meanwhile. Unknown counts as not billed — the database still has
@@ -199,16 +211,61 @@ export default function TicketEditor({
       return { ...d, st, done: st === 'done' ? d.subtasks.length : d.done };
     });
 
-  const saveWith = async (over?: Partial<Ticket>) => {
+  /**
+   * Gives true when the database has the edits.
+   * A failed save keeps the draft, so that the person can try again.
+   */
+  const saveDraft = async (over?: Partial<Ticket>): Promise<boolean> => {
     setSaving(true);
     const base: Ticket = { ...draft, ...over };
     // Keep the headline amount honest: if the ticket has works, it IS their total.
     const next: Ticket = works.length ? { ...base, amount: sum.total } : base;
-    await saveTicket(next, worksChanged);
+    const result: SaveResult = await saveTicket(next, worksChanged);
     setSaving(false);
+
+    if (!result.isSaved) {
+      Alert.alert(t('ticket.saveFailed.title'), t('ticket.saveFailed.body', { message: result.message }));
+      return false;
+    }
+
     setDraft(null); // drop the draft so the screen re-syncs from the store
-    onClose();
+    return true;
   };
+
+  const saveAndClose = async (over?: Partial<Ticket>): Promise<void> => {
+    const isSaved: boolean = await saveDraft(over);
+
+    if (isSaved) {
+      onClose();
+    }
+  };
+
+  const saveAndSwitch = async (proceed: () => void): Promise<void> => {
+    const isSaved: boolean = await saveDraft();
+
+    if (isSaved) {
+      proceed();
+    }
+  };
+
+  /**
+   * The tablet calls this before it shows another ticket in this pane.
+   * A save that is in progress already holds the edits, so the switch goes on.
+   */
+  const askBeforeSwitch = (proceed: () => void): void => {
+    if (!dirty || saving) {
+      proceed();
+      return;
+    }
+
+    Alert.alert(t('ticket.switch.title'), t('ticket.switch.body', { plate: draft.plate || ticketKey }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('ticket.switch.discard'), style: 'destructive', onPress: proceed },
+      { text: t('ticket.switch.save'), onPress: () => void saveAndSwitch(proceed) },
+    ]);
+  };
+
+  leaveGuard.current = askBeforeSwitch;
 
   /* Off the board or back onto it. Saved at once, against the ticket as stored
      rather than the draft: it is a view choice, not an edit, and must not take
@@ -520,13 +577,13 @@ export default function TicketEditor({
         >
           <Button
             label={t('ticket.finish')}
-            onPress={() => saveWith({ st: 'done', done: draft.subtasks.length })}
+            onPress={() => void saveAndClose({ st: 'done', done: draft.subtasks.length })}
             busy={saving}
             style={{ flex: 1 }}
           />
           <Button
             label={t('common.save')}
-            onPress={() => saveWith()}
+            onPress={() => void saveAndClose()}
             variant="outline"
             disabled={!dirty || saving}
             style={{ flex: 1 }}

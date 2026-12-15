@@ -9,6 +9,25 @@ import { isConfigured } from './supabase';
 import { cancelTicket as cancelTicketInDatabase, createTicket, listTickets, subscribeToTickets, updateTicket } from '@garage/shared';
 import type { Ticket } from '@garage/shared';
 
+/**
+ * Supabase gives a plain object with a message, not an Error.
+ * Thus this function reads the message from both forms.
+ */
+function messageOf(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String(error.message);
+  }
+
+  return String(error);
+}
+
+/** The result of a save. A failed save gives the reason from the database. */
+export type SaveResult = { isSaved: true } | { isSaved: false; message: string };
+
 export function useTickets() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,17 +70,24 @@ export function useTickets() {
     return () => { alive = false; unsubscribe(); };
   }, [refetch]);
 
-  /** Optimistically save one ticket. `worksChanged` skips rewriting works/parts when only fields moved. */
-  const saveTicket = useCallback(async (next: Ticket, worksChanged: boolean) => {
+  /**
+   * Optimistically save one ticket. `worksChanged` skips rewriting works/parts when only fields moved.
+   * The editor must know when the save fails. Otherwise it drops the edits as if they were saved.
+   * Thus the function gives the result, and it does not throw.
+   */
+  const saveTicket = useCallback(async (next: Ticket, worksChanged: boolean): Promise<SaveResult> => {
     setError(null);
     setTickets((prev) => prev.map((t) => (t.k === next.k ? next : t)));   // paint first
 
     writing.current++;
     try {
       await updateTicket(next, worksChanged);                            // save second
-    } catch (e: any) {
-      setError(e.message ?? String(e));
+      return { isSaved: true };
+    } catch (error: unknown) {
+      const message: string = messageOf(error);
+      setError(message);
       pending.current = true;   // resync in settleWrite once our writes are done
+      return { isSaved: false, message };
     } finally {
       await settleWrite();
     }

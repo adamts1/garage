@@ -57,6 +57,7 @@ import { C, s } from '../../lib/theme';
 import { Button, Field } from '../ui';
 import { CustomerSection } from './CustomerSection';
 import { ChosenKind, KindChoice } from './kind';
+import { useLeaveGuard, type RegisterLeaveGuard } from './leaveGuard';
 import { VehicleSection } from './VehicleSection';
 import { WorksSection } from './WorksSection';
 import {
@@ -84,6 +85,7 @@ export default function TicketCreate({
   onOpenTicket,
   embedded = false,
   origin,
+  onLeaveGuard,
 }: {
   onClose: () => void;
   /** The server-assigned key of the new ticket, so the caller can open it. */
@@ -94,6 +96,8 @@ export default function TicketCreate({
   embedded?: boolean;
   /** Given when the ticket is opened from an appointment of the diary. */
   origin?: TicketOrigin;
+  /** The tablet gives this, so that it can ask the form before it shows a ticket. */
+  onLeaveGuard?: RegisterLeaveGuard;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -119,6 +123,7 @@ export default function TicketCreate({
   useEffect(() => { formRef.current = form; }, [form]);
 
   const { customers, vehicles } = useCustomerDirectory(search, form.customerPhone, form.idNumber);
+  const leaveGuard = useLeaveGuard(onLeaveGuard);
 
   const set = <K extends keyof TicketForm>(key: K, value: TicketForm[K]) =>
     setForm((prev) => ({
@@ -351,6 +356,25 @@ export default function TicketCreate({
       { text: t('ticket.leave.confirm'), style: 'destructive', onPress: onClose },
     ]);
   };
+
+  /**
+   * The tablet calls this before it shows a ticket in place of the form.
+   * A new ticket needs its own checks before it is saved.
+   * Thus the person can only stay on the form or leave it.
+   */
+  const askBeforeSwitch = (proceed: () => void): void => {
+    if (saving || !isDirty(form, works, search)) {
+      proceed();
+      return;
+    }
+
+    Alert.alert(t('create.leave.title'), t('create.leave.body'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('ticket.switch.discard'), style: 'destructive', onPress: proceed },
+    ]);
+  };
+
+  leaveGuard.current = askBeforeSwitch;
 
   return (
     <KeyboardAvoidingView style={s.screen} behavior={KEYBOARD_BEHAVIOR}>
