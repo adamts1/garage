@@ -3,6 +3,7 @@
  * The page has no Supabase client, so it uses fetch with the address of the project.
  */
 
+import { bareProjectUrl } from '../../lib/projectUrl';
 import type { AdClickIds } from './adClicks';
 import type { Lang } from './languages';
 
@@ -32,9 +33,10 @@ export enum LeadResult {
 /**
  * The address comes from the build, as in src/lib/supabase.ts.
  * Each Netlify site builds with its own project, so staging sends to staging.
+ * The staging value ends with "/rest/v1". Without the bare address, the request goes to the database API and fails.
  */
 function leadEndpoint(): string | null {
-  const projectUrl: string = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const projectUrl: string = bareProjectUrl(import.meta.env.VITE_SUPABASE_URL);
 
   return projectUrl === '' ? null : `${projectUrl}/functions/v1/marketing-lead`;
 }
