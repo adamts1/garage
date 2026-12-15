@@ -393,6 +393,12 @@ verify_jwt = false
 [functions.appraiser]
 verify_jwt = false
 
+# The demo form of the marketing page. The visitor has no account. The function
+# only sends one email to the business, and a hidden trap field stops simple
+# programs. See supabase/functions/marketing-lead/index.ts.
+[functions.marketing-lead]
+verify_jwt = false
+
 # The accounting provider calling back with a finished export. It holds no
 # session of ours, so the secret in the path is the whole authorisation — see
 # the function's own header.

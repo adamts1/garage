@@ -6,9 +6,18 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { rememberAdClickIds } from './adClicks';
+import { loadGoogleTag } from './googleTag';
 import LandingPage from './LandingPage';
 import { isLang } from './languages';
 import './landing-base.css';
+
+/**
+ * The tag and the click ids belong to the marketing page only.
+ * Thus this entry point loads them, and the app does not.
+ */
+loadGoogleTag();
+rememberAdClickIds(window.location.search);
 
 const lang = document.documentElement.lang;
 

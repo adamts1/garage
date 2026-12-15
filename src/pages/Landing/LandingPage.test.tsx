@@ -6,6 +6,8 @@ import LandingPage from './LandingPage';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   window.localStorage.clear();
 });
 
@@ -19,18 +21,48 @@ describe('LandingPage', () => {
     expect(screen.getByRole('link', { name: switchLabel }).getAttribute('href')).toBe(switchHref);
   });
 
-  it('sends the demo request as a WhatsApp message in the page language', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  it('emails the demo request with the ad click id and thanks the visitor', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.test/rest/v1/');
+    window.localStorage.setItem('garagiox-landing-ad-click', JSON.stringify({
+      ids: { gclid: 'click-1', gbraid: null, wbraid: null },
+      savedAt: Date.now(),
+    }));
+    const fetchMock = vi.fn(async (): Promise<Response> => Response.json({ answer: 'sent' }));
+    vi.stubGlobal('fetch', fetchMock);
+
     render(<LandingPage lang="ar" />);
     fireEvent.change(screen.getByLabelText('الاسم الكامل'), { target: { value: 'سامي' } });
     fireEvent.change(screen.getByLabelText('الهاتف'), { target: { value: '0501234567' } });
     fireEvent.submit(screen.getByRole('button', { name: 'نسّقوا لي عرضًا' }));
 
-    const url = new URL(open.mock.calls[0][0] as string);
+    expect(await screen.findByText('شكرًا، وصلتنا تفاصيلكم!')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'نسّقوا لي عرضًا' })).toBeNull();
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://project.supabase.test/functions/v1/marketing-lead');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      name: 'سامي',
+      garage: '',
+      phone: '0501234567',
+      website: '',
+      language: 'ar',
+      adClickIds: { gclid: 'click-1' },
+    });
+  });
+
+  it('offers the details in WhatsApp when the email does not go out', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.test');
+    vi.stubGlobal('fetch', vi.fn(async (): Promise<Response> => Response.json({ answer: 'not_sent' }, { status: 502 })));
+
+    render(<LandingPage lang="he" />);
+    fireEvent.change(screen.getByLabelText('שם מלא'), { target: { value: 'דני' } });
+    fireEvent.change(screen.getByLabelText('טלפון'), { target: { value: '0501234567' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'תאמו לי הדגמה' }));
+
+    const link = await screen.findByRole('link', { name: 'שלחו אותם בוואטסאפ בלחיצה' });
+    const url = new URL(link.getAttribute('href') ?? '');
     expect(url.origin + url.pathname).toBe('https://wa.me/972525600493');
-    expect(url.searchParams.get('text')).toBe(
-      'مرحبًا، أودّ تنسيق عرض تجريبي لـ Garagiox\nالاسم: سامي\nالكراج: -\nالهاتف: 0501234567',
-    );
+    expect(url.searchParams.get('text')).toBe('היי, אשמח לתאם הדגמה של Garagiox\nשם: דני\nמוסך: -\nטלפון: 0501234567');
   });
 
   it('applies an accessibility setting to the page and keeps it for the next visit', () => {
