@@ -3,11 +3,13 @@
    no state, styles or routing with it. Title, description and structured data
    live in the two HTML files, where crawlers and link previews read them. */
 
-import { useCallback, useState, type FormEvent, type ReactElement } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import { useAccessibilitySettings, type AccessibilitySettings } from './accessibility';
 import AccessibilityMenu from './AccessibilityMenu';
 import { AGENCY_URL, CONTACT, whatsappUrl } from './contact';
 import { COPY, type LandingCopy } from './copy';
+import DemoForm from './DemoForm';
+import { trackEvent, TrackedEvent } from './googleTag';
 import { FEATURE_ICONS } from './icons';
 import { ImageLightbox, ZoomableImage, type ZoomImage } from './ImageZoom';
 import { LANDING_PATHS, type Lang } from './languages';
@@ -64,6 +66,14 @@ function accessibilityAttributes(settings: AccessibilitySettings): Record<string
   };
 }
 
+function trackWhatsappClick(): void {
+  trackEvent(TrackedEvent.WhatsappClick);
+}
+
+function trackPhoneClick(): void {
+  trackEvent(TrackedEvent.PhoneClick);
+}
+
 export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
   const copy: LandingCopy = COPY[lang];
   const other: Lang = lang === 'he' ? 'ar' : 'he';
@@ -77,24 +87,6 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
   const closeZoom = useCallback((): void => {
     setZoomedImage(null);
   }, []);
-
-  /**
-   * The page has no server for leads.
-   * Thus the form opens a WhatsApp message with the details.
-   * The conversation continues there in any case.
-   */
-  function requestDemo(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const message: LandingCopy['demo']['message'] = copy.demo.message;
-    const text: string = [
-      message.greeting,
-      `${message.name}: ${form.get('name')}`,
-      `${message.garage}: ${form.get('garage') || '-'}`,
-      `${message.phone}: ${form.get('phone')}`,
-    ].join('\n');
-    window.open(whatsappUrl(text), '_blank', 'noopener');
-  }
 
   return (
     <div className={styles.page} lang={lang} {...accessibilityAttributes(accessibility)}>
@@ -292,16 +284,11 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <div className={styles.demoCopy}>
               <h2>{copy.demo.title}</h2>
               <p>{copy.demo.lead}</p>
-              <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className={styles.btnOutline}>
+              <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className={styles.btnOutline} onClick={trackWhatsappClick}>
                 {copy.demo.whatsapp}
               </a>
             </div>
-            <form className={styles.form} onSubmit={requestDemo}>
-              <label>{copy.demo.name}<input name="name" required autoComplete="name" /></label>
-              <label>{copy.demo.garage}<input name="garage" autoComplete="organization" /></label>
-              <label>{copy.demo.phone}<input name="phone" type="tel" required autoComplete="tel" dir="ltr" /></label>
-              <button type="submit" className={`${styles.btnPrimary} ${styles.btnLarge}`}>{copy.demo.submit}</button>
-            </form>
+            <DemoForm copy={copy.demo} lang={lang} />
           </div>
         </section>
       </main>
@@ -313,7 +300,7 @@ export default function LandingPage({ lang }: { lang: Lang }): ReactElement {
             <span>Garagiox</span>
           </div>
           <div className={styles.footerLinks}>
-            {CONTACT.phone && <a href={`tel:${CONTACT.phone}`} dir="ltr">{CONTACT.phone}</a>}
+            {CONTACT.phone && <a href={`tel:${CONTACT.phone}`} dir="ltr" onClick={trackPhoneClick}>{CONTACT.phone}</a>}
             {CONTACT.email && <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>}
             <a href="/privacy.html">{copy.footer.privacy}</a>
             <a href="/terms.html">{copy.footer.terms}</a>
