@@ -1,5 +1,5 @@
 import {
-  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, refundContext, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isBill, isGarageAdmin, isUsablePhone, issueInvoice, listTicketInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, updateCustomer, withStoredAppraiser, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
+  finalPriceExcess, netFromGross, VAT as VAT_RATE, addressLabel, cardRefundable, chargedPart, unclaimedCardPayments, pendingPayments, setPendingPayments, type CardPayment, collectInvoice, createCustomer, creditInvoice, creditableRemainder, refundContext, customerHoldingIdNumber, customersWithPhone, getCustomer, idNumberConflict, invoicingActive, mainPayMethod, partHasCardDetails, paymentsTotal, isGarageAdmin, isUsablePhone, issueInvoice, listTicketInvoices, listTicketPhotos, money, normalizeIdNumber, owedRemainder, phoneDigits, subscribeToInvoices, subscribeToTable, subscribeToTicketPhotos, ticketDocuments, updateCustomer, withStoredAppraiser, currentBill, type BillDocType, type CardRefundDone, type Customer, type Invoice, type PaymentPart, type PhoneConflict, type Ticket, type TicketPhoto, type TicketWork,
 } from '@garage/shared';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
@@ -15,7 +15,7 @@ import {
   showError, showErrorKey, showInfo, showSuccess, useAppDispatch, useBusyRun, useConfirm,
   useModalResult, usePrompt,
 } from '../../store';
-import { ticketDocuments } from './ticketDocuments';
+
 
 
 export interface UseTicketPageOptions {
@@ -30,15 +30,6 @@ export interface UseTicketPageOptions {
    *  sidebar, Back, signing out — discards them. See app/useLeaveGuard. */
   onDirtyChange?: (dirty: boolean) => void;
 }
-
-/** Of the receipts on a ticket, the live one — else the most recent. A ticket
- *  can hold several over its life: issue, cancel, re-issue. */
-/* The ticket's bill, whichever of the two it was issued as. A ticket has one:
-   the Edge Function refuses to bill a ticket that already carries either. */
-const currentInvoice = (all: readonly Invoice[], ticketKey: string) => {
-  const bills = all.filter((i) => i.ticketKey === ticketKey && isBill(i));
-  return bills.find((i) => i.status === 'issued') ?? bills[0] ?? null;
-};
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -200,7 +191,7 @@ export function useTicketPage({ ticket, saveTicket, onBack, onCancelTicket, onDi
 
   /** The receipt the panel is about. Derived rather than stored, so a credit
    *  note landing over realtime updates the figures beside it too. */
-  const invoice = useMemo(() => currentInvoice(ticketDocs, ticket.k), [ticketDocs, ticket.k]);
+  const invoice = useMemo(() => currentBill(ticketDocs, ticket.k), [ticketDocs, ticket.k]);
 
   /** Every tax document on the ticket: the one the panel leads with, and the
    *  rest listed under it. See ticketDocuments. */

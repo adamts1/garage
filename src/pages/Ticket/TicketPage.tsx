@@ -1,5 +1,5 @@
 import {
-  assignableWorkers, cardPaymentReference, COLUMNS, hasAppraiser, hasPhotosFirst, isArchived, isCancelled, money, VAT, waLink, waMessage,
+  assignableWorkers, cardPaymentReference, COLUMNS, hasAppraiser, hasPhotosFirst, isArchived, isCancelled, money, signedTotal, VAT, waLink, waMessage,
   waNumber, workerChip,
   type Ticket, type Worker, type WorkerMap,
 } from '@garage/shared';
@@ -18,7 +18,6 @@ import {
 } from '../../icons';
 import { payMethodLabel } from '../../lib/payMethodLabel';
 import { printInvoice, printTicket, warnIfBlocked } from '../../lib/print';
-import { signedTotal } from './ticketDocuments';
 import { useTicketPage } from './useTicketPage';
 
 export interface TicketPageProps {

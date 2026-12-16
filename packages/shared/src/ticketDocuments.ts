@@ -1,4 +1,4 @@
-import { creditNotesFor, type Invoice } from '@garage/shared';
+import { creditNotesFor, isBill, type Invoice } from './invoices';
 
 /* Which of a ticket's tax documents the panel leads with, and how the rest are
    listed beneath it.
@@ -61,3 +61,13 @@ export function ticketDocuments(
 
 /** A credit note gives money back, so it is listed below zero. */
 export const signedTotal = (d: Invoice): number => (d.docType === 'credit_note' ? -d.total : d.total);
+
+/**
+ * The bill of a ticket, as a tax invoice or as an invoice-receipt.
+ * A ticket has one: the Edge Function refuses to bill a ticket that already has either.
+ * The issued bill comes first. A cancelled bill is given when there is no other.
+ */
+export const currentBill = (all: readonly Invoice[], ticketKey: string): Invoice | null => {
+  const bills: Invoice[] = all.filter((invoice: Invoice): boolean => invoice.ticketKey === ticketKey && isBill(invoice));
+  return bills.find((invoice: Invoice): boolean => invoice.status === 'issued') ?? bills[0] ?? null;
+};

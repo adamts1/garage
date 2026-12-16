@@ -20,7 +20,7 @@ import {
   hasAppraiser, hasPhotosFirst, isArchived, isCancelled, listWorkers, PhotoStage, photosInGroup, PRINT_PAGE_PX,
   ticketIsBilled, waLink, waMessage, waNumber, withStoredAppraiser, workOrderHtml, worksSummary,
 } from '@garage/shared';
-import type { Status, Ticket, TicketWork, Worker } from '@garage/shared';
+import type { BillDocType, Status, Ticket, TicketWork, Worker } from '@garage/shared';
 import { KEYBOARD_BEHAVIOR } from '../../lib/keyboard';
 import { useTicketsStore } from '../../lib/TicketsProvider';
 import type { SaveResult } from '../../lib/useTickets';
@@ -33,6 +33,7 @@ import { ChecklistTab } from './tabs/ChecklistTab';
 import { DetailsTab } from './tabs/DetailsTab';
 import { NotesTab } from './tabs/NotesTab';
 import { PhotosTab } from './tabs/PhotosTab';
+import { BillingCard, BusyOverlay, PaymentSheet, useTicketPayment, type PaymentContext } from './payment';
 import { useTicketPhotos } from './useTicketPhotos';
 import { WorksSection } from './WorksSection';
 
@@ -84,6 +85,11 @@ export default function TicketEditor({
 
   const photos = useTicketPhotos(ticketKey, ticket?.kind);
   const workers = useGarageWorkers();
+  /**
+   * The money of the ticket: the documents, and the acts that take money or
+   * issue a document. Offered only at a garage without a clearing provider.
+   */
+  const payment = useTicketPayment(ticket);
 
   const [draft, setDraft] = useState<Ticket | null>(null);
   const [saving, setSaving] = useState(false);
@@ -122,7 +128,9 @@ export default function TicketEditor({
       .then((b) => { if (alive) setBilled(b); })
       .catch(() => {});
     return () => { alive = false; };
-  }, [ticketKey, ticket?.st, ticket?.paid]);
+    /* Also when a bill lands from the payment flow of this screen: an open
+       charge leaves the status as it was, and the lock has to follow the bill. */
+  }, [ticketKey, ticket?.st, ticket?.paid, payment.invoice?.id]);
 
   /* The draft is keyed to the ticket: switching which ticket the pane shows
      (tablet) must drop the previous draft, or the new ticket would open showing
@@ -230,6 +238,42 @@ export default function TicketEditor({
 
     setDraft(null); // drop the draft so the screen re-syncs from the store
     return true;
+  };
+
+  /**
+   * The payment flow writes its result on the ticket.
+   * The draft is the base: it is what the flow saved a moment before, when
+   * there were edits. The works are not written again: they did not change.
+   */
+  const saveClose = async (over: Partial<Ticket>): Promise<boolean> => {
+    setSaving(true);
+    const base: Ticket = { ...draft, ...over };
+    const next: Ticket = works.length ? { ...base, amount: sum.total } : base;
+    const result: SaveResult = await saveTicket(next, false);
+    setSaving(false);
+
+    if (!result.isSaved) {
+      Alert.alert(t('ticket.saveFailed.title'), t('ticket.saveFailed.body', { message: result.message }));
+      return false;
+    }
+
+    setDraft(null);
+    return true;
+  };
+
+  const paymentContext: PaymentContext = {
+    total: works.length ? sum.total : draft.amount,
+    saveEdits: (): Promise<boolean> => (dirty ? saveDraft() : Promise.resolve(true)),
+    saveClose,
+    hasUnsavedEdits: dirty,
+  };
+
+  const payCustomer = (): void => {
+    void payment.pay(paymentContext);
+  };
+
+  const issueDocument = (docType: BillDocType): void => {
+    void payment.issue(docType, paymentContext);
   };
 
   const saveAndClose = async (over?: Partial<Ticket>): Promise<void> => {
@@ -502,6 +546,10 @@ export default function TicketEditor({
           />
         )}
 
+        {!cancelled && ticket && (
+          <BillingCard payment={payment} ticket={ticket} onPay={payCustomer} onIssue={issueDocument} />
+        )}
+
         <TabBar tabs={TABS} active={tab} onSelect={setTab} />
 
         <View pointerEvents={cancelled ? 'none' : 'auto'} style={{ gap: 12, opacity: cancelled ? 0.75 : 1 }}>
@@ -549,6 +597,9 @@ export default function TicketEditor({
           />
         )}
       </ScrollView>
+
+      <PaymentSheet request={payment.request} onAnswer={payment.answer} />
+      <BusyOverlay text={payment.busyText} />
 
       <TextPrompt
         visible={isAskingCancelReason}
