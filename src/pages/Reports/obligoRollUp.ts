@@ -31,13 +31,10 @@ export function isObligoGrouping(value: string): value is ObligoGrouping {
   return Object.values<string>(ObligoGrouping).includes(value);
 }
 
-/** The supplier filter value that keeps the bills of all the suppliers. */
-export const ALL_SUPPLIERS = '';
-
 /** The filters of the obligo report. They apply together. */
 export interface ObligoFilter {
-  /** The id of one supplier, or ALL_SUPPLIERS. */
-  supplierId: string;
+  /** The ids of the selected suppliers. An empty list keeps the bills of all the suppliers. */
+  supplierIds: readonly string[];
   range: DateRange;
 }
 
@@ -56,10 +53,10 @@ export function landsOn(expense: SupplierExpense): string {
   return expense.chequeDate || dueOn(expense);
 }
 
-/** Keeps the bills of the selected supplier whose money leaves the account inside the range. */
+/** Keeps the bills of the selected suppliers whose money leaves the account inside the range. */
 export function filterBills(expenses: readonly SupplierExpense[], filter: ObligoFilter): SupplierExpense[] {
   return expenses.filter((expense) => {
-    if (filter.supplierId !== ALL_SUPPLIERS && expense.supplierId !== filter.supplierId) {
+    if (filter.supplierIds.length > 0 && !filter.supplierIds.includes(expense.supplierId)) {
       return false;
     }
 

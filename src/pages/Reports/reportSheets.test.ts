@@ -24,7 +24,7 @@ describe('the shared sheet parts', () => {
 describe('the obligo sheet', () => {
   const input = {
     grouping: ObligoGrouping.Supplier,
-    supplierName: 'ספק <א>',
+    supplierNames: ['ספק <א>'],
     range: { from: '2026-08-01', to: '2026-08-31' },
     totals: { outstanding: 1180, overdue: 0, onFutureCheques: 0, suppliers: 1 },
     supplierRows: [{ supplierId: 'a', supplier: 'ספק <א>', count: 1, total: 1180, oldestDue: '2026-08-10', overdue: 0 }],
@@ -42,11 +42,17 @@ describe('the obligo sheet', () => {
   });
 
   it('lists the months when the grouping is by month', () => {
-    const html: string = obligoReportHtml({ ...input, grouping: ObligoGrouping.Month, supplierName: null });
+    const html: string = obligoReportHtml({ ...input, grouping: ObligoGrouping.Month, supplierNames: [] });
 
     expect(html).toContain('כל הספקים');
     expect(html).toContain('פירוט לפי חודש');
     expect(html).toContain('2026-08');
+  });
+
+  it('names all the selected suppliers', () => {
+    const html: string = obligoReportHtml({ ...input, supplierNames: ['ספק א', 'ספק ב'] });
+
+    expect(html).toContain('ספקים: ספק א, ספק ב');
   });
 });
 
