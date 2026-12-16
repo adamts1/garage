@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupplierExpense } from '@garage/shared';
 import {
-  blankLine, draftSubtotal, filterExpenses, hasFilters, NO_FILTERS, previewTotals, readyLines, type DraftLine,
+  blankExpense, blankLine, chequeDateFor, draftSubtotal, filterExpenses, hasFilters, NO_FILTERS, previewTotals, readyLines, type DraftLine,
 } from './useExpenses';
 
 describe('previewTotals', () => {
@@ -111,5 +111,25 @@ describe('hasFilters', () => {
 
   it('is true with a supplier selected', () => {
     expect(hasFilters({ ...NO_FILTERS, supplierIds: ['s1'] })).toBe(true);
+  });
+});
+
+describe('chequeDateFor', () => {
+  const draft = { ...blankExpense(), date: '2026-12-16' };
+
+  it('uses the due date as the date on the cheque', () => {
+    expect(chequeDateFor({ ...draft, chequeNumber: '1234', dueDate: '2027-02-10' })).toBe('2027-02-10');
+  });
+
+  it('uses the date of the expense when the due date is empty', () => {
+    expect(chequeDateFor({ ...draft, chequeNumber: '1234' })).toBe('2026-12-16');
+  });
+
+  it('keeps an old date on the cheque when the due date is empty', () => {
+    expect(chequeDateFor({ ...draft, chequeNumber: '1234', chequeDate: '2027-01-05' })).toBe('2027-01-05');
+  });
+
+  it('gives no date without a cheque number', () => {
+    expect(chequeDateFor({ ...draft, dueDate: '2027-02-10' })).toBeNull();
   });
 });

@@ -65,6 +65,22 @@ export const draftSubtotal = (lines: readonly DraftLine[]) => linesSubtotal(read
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * Gives the date on the cheque that goes to the database.
+ * The form has no field for the date on the cheque since 2026-12-16.
+ * The garage writes the date on the cheque as the due date, thus the due date is the date on the cheque.
+ * An empty due date means payment on receipt, thus the cheque has the date of the expense.
+ * An old date on the cheque stays when there is no cheque number or no due date,
+ * because the form does not show it and cannot replace it with a better date.
+ */
+export function chequeDateFor(draft: ExpenseDraft): string | null {
+  if (!draft.chequeNumber.trim()) {
+    return draft.chequeDate || null;
+  }
+
+  return draft.dueDate || draft.chequeDate || draft.date || null;
+}
+
 export const blankExpense = (): ExpenseDraft => ({
   supplierId: '', date: today(), description: '', category: '',
   reference: '', lines: [blankLine()], vatRate: '0.18', paid: false,
@@ -217,7 +233,7 @@ export function useExpenses() {
              said", and storing '' would be a date the database has to reject. */
           dueDate: draft.dueDate || null,
           chequeNumber: draft.chequeNumber || null,
-          chequeDate: draft.chequeDate || null,
+          chequeDate: chequeDateFor(draft),
         }));
 
         /* Saved here only. Pushing expenses to iCount was switched off on
@@ -261,7 +277,7 @@ export function useExpenses() {
           paid: draft.paid,
           dueDate: draft.dueDate || null,
           chequeNumber: draft.chequeNumber || null,
-          chequeDate: draft.chequeDate || null,
+          chequeDate: chequeDateFor(draft),
         }));
         dispatch(showSuccess('expenses.updated'));
         load();

@@ -1025,6 +1025,7 @@
       "status": "סטטוס תשלום"
     },
     "dueDateHint": "ריק - לתשלום עם קבלת החשבונית",
+    "dueDateChequeHint": "זה גם התאריך על הצ׳ק",
     "subtitle": "ניהול הוצאות ותשלומים לספקים",
     "awaitingPayment": "ממתין לתשלום",
     "markPaid": "סמן כשולם",

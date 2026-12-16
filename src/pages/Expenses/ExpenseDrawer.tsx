@@ -47,7 +47,7 @@ import { DocumentPane, DropZone } from './DocumentPane';
 import styles from './ExpenseDrawer.module.css';
 import { useExpenseDocument, type DocError } from './useExpenseDocument';
 import {
-  blankExpense, blankLine, draftSubtotal, expenseToDraft, lineQty, previewTotals, readyLines,
+  blankExpense, blankLine, chequeDateFor, draftSubtotal, expenseToDraft, lineQty, previewTotals, readyLines,
   type DraftLine, type ExpenseDraft,
 } from './useExpenses';
 
@@ -290,7 +290,7 @@ export default function ExpenseDrawer({
         paid: draft.paid,
         dueDate: draft.dueDate || null,
         chequeNumber: draft.chequeNumber || null,
-        chequeDate: draft.chequeDate || null,
+        chequeDate: chequeDateFor(draft),
         category: draft.category,
         description: draft.description,
         pages: doc.names,
@@ -520,7 +520,12 @@ export default function ExpenseDrawer({
           {/* Blank is on receipt, the common case — left blank rather than
               pre-filled, which would be an answer nobody gave. This is what
               ages the bill in the obligo and aging reports. */}
-          <TextField label="expenses.fields.dueDate" hint="expenses.dueDateHint" type="date" {...set('dueDate')} />
+          <TextField
+            label="expenses.fields.dueDate"
+            hint={draft.chequeNumber.trim() ? 'expenses.dueDateChequeHint' : 'expenses.dueDateHint'}
+            type="date"
+            {...set('dueDate')}
+          />
           {/* The cheque number is always offered (2026-11-15): it used to
               appear only once "paid" was ticked, and nobody found it there. */}
           <TextField label="expenses.fields.chequeNumber" inputMode="numeric" dir="ltr" {...set('chequeNumber')} />
@@ -529,7 +534,7 @@ export default function ExpenseDrawer({
         {checks?.vatMismatch && <p className={styles.note}>{t('expenses.doc.vatOff')}</p>}
         {/**
           * The date on the cheque is not on the form since 2026-12-16 (the garage's ask).
-          * An expense on file keeps the date that it has, and the obligo report still uses it.
+          * With a cheque number, the due date is saved as the date on the cheque (chequeDateFor).
           */}
         <CheckboxField
           label="expenses.drawer.paid"
