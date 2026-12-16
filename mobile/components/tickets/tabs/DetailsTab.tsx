@@ -106,12 +106,13 @@ export function DetailsTab({
 
       <View style={[s.card, { gap: 10 }]}>
         <Field label={t('ticket.fields.status')}>
-          {/* שולם is not on offer from the phone. Marking a ticket paid is a
-              claim that money was taken, and the phone has no till, no invoice
-              and no payment screen behind it — so the only way to reach it here
-              was a mechanic's thumb. It stays visible on a ticket that already
-              is paid, because hiding the state a ticket is in tells a worse lie
-              than showing one that cannot be chosen. */}
+          {/* שולם is not on offer from the picker. Marking a ticket paid is a
+              claim that money was taken. The payment flow of the ticket makes
+              that claim (components/tickets/payment), with a method and a
+              document behind it. A thumb on a chip does not. It stays visible
+              on a ticket that already is paid, because hiding the state a
+              ticket is in tells a worse lie than showing one that cannot be
+              chosen. */}
           <ChipGroup
             options={COLUMNS.filter((c) => c.id !== 'paid' || draft.st === 'paid').map((c) => ({
               id: c.id,

@@ -2,8 +2,8 @@
    web app for the reasoning in full; this is the same guard on the other side of
    the workspace.
  *
- * The phone app cannot issue an invoice — there is no such screen — but it
- * writes tickets, customers, vehicles and photos through the same @garage/shared
+ * The phone app issues invoices (components/tickets/payment) and writes
+ * tickets, customers, vehicles and photos through the same @garage/shared
  * data layer and the same injected client. A test that gained a live one would
  * write into whatever project mobile/.env points at, and both apps read the same
  * garages. The rule is the same on both sides so that neither has to be the one

@@ -1,4 +1,4 @@
-import type { Invoice } from '@garage/shared';
+import type { Invoice } from './invoices';
 import { describe, expect, it } from 'vitest';
 import { signedTotal, ticketDocuments } from './ticketDocuments';
 
