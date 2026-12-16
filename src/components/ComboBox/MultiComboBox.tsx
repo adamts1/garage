@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronSide, IconChevron } from '../../icons';
 import styles from './ComboBox.module.css';
 import { ComboListbox, keepFocus } from './ComboListbox';
 import { labelOf, type ComboOption } from './matchOptions';
@@ -126,7 +127,7 @@ export function MultiComboBox({
           toggle();
         }}
       >
-        ▾
+        <IconChevron side={ChevronSide.Down} />
       </button>
 
       <ComboListbox list={list} selected={values} />

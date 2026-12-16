@@ -9,22 +9,27 @@
   padding-inline-end: 34px;
 }
 
+/* The arrow looks like the arrow of a native select beside it (2026-12-16, the garage's ask):
+   the same size, the same colour and the same place. */
 .toggle {
   position: absolute;
-  inset-inline-end: 4px;
+  inset-inline-end: 6px;
   top: 50%;
   transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border: none;
-  border-radius: 8px;
   background: transparent;
-  color: var(--muted-d);
-  font-size: 15px;
+  color: var(--text);
   cursor: pointer;
 }
-.toggle:hover {
-  background: var(--surface-2);
+.toggle svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
 }
 
 .list {

@@ -2,6 +2,7 @@ import { useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FieldIds } from '../Field';
 import { fieldStyles } from '../Field/Field';
+import { ChevronSide, IconChevron } from '../../icons';
 import styles from './ComboBox.module.css';
 import { ComboListbox, keepFocus } from './ComboListbox';
 import { labelOf, matchOptions, type ComboOption } from './matchOptions';
@@ -124,7 +125,7 @@ export function ComboBox({
         onMouseDown={keepFocus}
         onClick={toggle}
       >
-        ▾
+        <IconChevron side={ChevronSide.Down} />
       </button>
 
       <ComboListbox list={list} selected={[value]} />
