@@ -40,6 +40,8 @@ export * from './auth';
 export * from './waMessage';
 export * from './printDoc';
 export * from './invoices';
+export * from './ticketDocuments';
+export * from './invoiceMessage';
 export * from './refund';
 export * from './expenses';
 export * from './invoiceScan';
