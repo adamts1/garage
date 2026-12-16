@@ -32,17 +32,30 @@ const REPORT_NAME = 'דוח אובליגו';
 /** What the obligo sheet shows. The rows are in the order of the screen. */
 export interface ObligoSheetInput {
   grouping: ObligoGrouping;
-  /** The name of the selected supplier, or null for all the suppliers. */
-  supplierName: string | null;
+  /** The names of the selected suppliers. An empty list means all the suppliers. */
+  supplierNames: readonly string[];
   range: DateRange;
   totals: ObligoTotals;
   supplierRows: readonly SupplierObligo[];
   monthRows: readonly MonthObligo[];
 }
 
+/** Gives the line on the sheet that tells which suppliers the filter keeps. */
+function supplierLine(names: readonly string[]): string {
+  if (names.length === 0) {
+    return 'כל הספקים';
+  }
+
+  if (names.length === 1) {
+    return `ספק: ${names[0]}`;
+  }
+
+  return `ספקים: ${names.join(', ')}`;
+}
+
 function filterLines(input: ObligoSheetInput): string[] {
   const grouping: string = input.grouping === ObligoGrouping.Supplier ? 'לפי ספק' : 'לפי חודש';
-  const lines: string[] = [grouping, input.supplierName === null ? 'כל הספקים' : `ספק: ${input.supplierName}`];
+  const lines: string[] = [grouping, supplierLine(input.supplierNames)];
 
   if (isRangeSet(input.range)) {
     lines.push(`מועד תשלום: ${periodLabel(input.range)}`);

@@ -14,7 +14,12 @@
     "loading": "טוען…",
     "count": "{{count}}",
     "untitled": "ללא תיאור",
-    "actions": "פעולות"
+    "actions": "פעולות",
+    "combo": {
+      "noMatch": "אין תוצאות",
+      "showAll": "הצג את כל האפשרויות",
+      "remove": "הסר את {{label}}"
+    }
   },
   "table": {
     "empty": "אין נתונים להצגה",
@@ -218,7 +223,7 @@
       "emptyMonth": "אין תשלומים מתוכננים",
       "filters": {
         "grouping": "קיבוץ",
-        "supplier": "ספק",
+        "supplier": "ספקים",
         "allSuppliers": "כל הספקים",
         "from": "מועד תשלום מתאריך",
         "to": "מועד תשלום עד תאריך"
@@ -966,7 +971,7 @@
     "noSuppliersTitle": "אין ספקים",
     "noSuppliersBody": "הוצאה נרשמת על שם ספק. יש להוסיף ספק אחד לפחות בעמוד ספקים.",
     "saving": "שומר…",
-    "pickSupplier": "בחר ספק…",
+    "pickSupplier": "הקלד או בחר ספק…",
     "vatNone": "ללא מע״מ",
     "lines": {
       "title": "פריטים",
@@ -1020,7 +1025,6 @@
       "status": "סטטוס תשלום"
     },
     "dueDateHint": "ריק - לתשלום עם קבלת החשבונית",
-    "chequeDateHint": "היום שבו הכסף יורד מהחשבון",
     "subtitle": "ניהול הוצאות ותשלומים לספקים",
     "awaitingPayment": "ממתין לתשלום",
     "markPaid": "סמן כשולם",
@@ -1030,6 +1034,8 @@
     "filters": {
       "all": "הכל",
       "month": "חודש",
+      "suppliers": "ספקים",
+      "allSuppliers": "כל הספקים",
       "status": "סטטוס",
       "searchPlaceholder": "חיפוש לפי ספק, מספר מסמך, תיאור או פריט"
     },
@@ -1039,7 +1045,6 @@
       "details": "פרטי ההוצאה",
       "payment": "פרטי תשלום",
       "reference": "מספר מסמך",
-      "pickCategory": "בחר קטגוריה…",
       "vat": "מע״מ",
       "vatLine": "מע״מ ({{percent}}%)",
       "paid": "ההוצאה שולמה",

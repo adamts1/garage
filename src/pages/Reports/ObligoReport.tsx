@@ -2,6 +2,7 @@ import { money, type SupplierExpense } from '@garage/shared';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
+import { labelOf, MultiComboBox, type ComboOption } from '../../components/ComboBox';
 import { ClearFilters, Filter, FilterBar } from '../../components/FilterBar';
 import { KpiCard, KpiRow } from '../../components/KpiCard';
 import type { Column } from '../../components/Table';
@@ -11,7 +12,6 @@ import { DateRangeFilters } from './DateRangeFilters';
 import { ALL_DATES, isRangeSet, today, type DateRange } from './localDay';
 import { printObligoReport } from './obligoReportDoc';
 import {
-  ALL_SUPPLIERS,
   ObligoGrouping,
   byMonth,
   bySupplier,
@@ -140,14 +140,21 @@ export default function ObligoReport(): ReactElement {
   const { t } = useTranslation();
   const expenses: SupplierExpense[] = useExpenses();
   const [grouping, setGrouping] = useState<ObligoGrouping>(ObligoGrouping.Supplier);
-  const [supplierId, setSupplierId] = useState<string>(ALL_SUPPLIERS);
+  const [supplierIds, setSupplierIds] = useState<string[]>([]);
   const [range, setRange] = useState<DateRange>(ALL_DATES);
   const [now] = useState(today);
 
   const suppliers: SupplierOption[] = useMemo(() => supplierOptions(expenses), [expenses]);
+  const supplierChoices: ComboOption[] = useMemo(
+    () => suppliers.map((option) => ({
+      value: option.id,
+      label: option.name,
+    })),
+    [suppliers],
+  );
   const bills: SupplierExpense[] = useMemo(
-    () => filterBills(expenses, { supplierId, range }),
-    [expenses, supplierId, range],
+    () => filterBills(expenses, { supplierIds, range }),
+    [expenses, supplierIds, range],
   );
   const totals: ObligoTotals = useMemo(() => obligoTotals(bills, now), [bills, now]);
   const supplierRows: SupplierObligo[] = useMemo(() => bySupplier(bills, now), [bills, now]);
@@ -156,10 +163,10 @@ export default function ObligoReport(): ReactElement {
   const supplierTable = useReportTable(supplierRows, SUPPLIER_COLUMNS, { key: 'total', dir: -1 });
   const monthTable = useReportTable(monthRows, MONTH_COLUMNS, { key: 'month', dir: 1 });
 
-  const isFiltered: boolean = supplierId !== ALL_SUPPLIERS || isRangeSet(range);
+  const isFiltered: boolean = supplierIds.length > 0 || isRangeSet(range);
 
   const clearFilters = (): void => {
-    setSupplierId(ALL_SUPPLIERS);
+    setSupplierIds([]);
     setRange(ALL_DATES);
   };
 
@@ -170,11 +177,15 @@ export default function ObligoReport(): ReactElement {
   };
 
   const printSheet = (): void => {
-    const supplier: SupplierOption | undefined = suppliers.find((option) => option.id === supplierId);
+    /**
+     * The sheet names the suppliers in the order that the person selected them,
+     * as the chips show them on the screen.
+     */
+    const supplierNames: string[] = supplierIds.map((supplierId) => labelOf(supplierChoices, supplierId));
 
     warnIfBlocked(printObligoReport({
       grouping,
-      supplierName: supplier?.name ?? null,
+      supplierNames,
       range,
       totals,
       supplierRows: supplierTable.sorted,
@@ -196,12 +207,13 @@ export default function ObligoReport(): ReactElement {
 
         <Filter label="reports.obligo.filters.supplier">
           {(id) => (
-            <select id={id} value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
-              <option value={ALL_SUPPLIERS}>{t('reports.obligo.filters.allSuppliers')}</option>
-              {suppliers.map((option) => (
-                <option key={option.id} value={option.id}>{option.name}</option>
-              ))}
-            </select>
+            <MultiComboBox
+              inputId={id}
+              options={supplierChoices}
+              values={supplierIds}
+              placeholder="reports.obligo.filters.allSuppliers"
+              onChange={setSupplierIds}
+            />
           )}
         </Filter>
 

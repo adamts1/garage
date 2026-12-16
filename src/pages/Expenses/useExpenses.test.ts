@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupplierExpense } from '@garage/shared';
 import {
-  blankLine, draftSubtotal, filterExpenses, NO_FILTERS, previewTotals, readyLines, type DraftLine,
+  blankLine, draftSubtotal, filterExpenses, hasFilters, NO_FILTERS, previewTotals, readyLines, type DraftLine,
 } from './useExpenses';
 
 describe('previewTotals', () => {
@@ -85,7 +85,13 @@ describe('filterExpenses', () => {
   const ids = (f: Partial<typeof NO_FILTERS>) => filterExpenses(rows, { ...NO_FILTERS, ...f }).map((e) => e.id);
 
   it('shows everything unfiltered', () => expect(ids({})).toEqual(['a', 'b', 'c']));
-  it('by supplier', () => expect(ids({ supplierId: 's2' })).toEqual(['b']));
+  it('by one supplier', () => expect(ids({ supplierIds: ['s2'] })).toEqual(['b']));
+  it('by several suppliers', () => {
+    const more: SupplierExpense[] = [...rows, exp({ id: 'd', supplierId: 's3' })];
+    const kept: string[] = filterExpenses(more, { ...NO_FILTERS, supplierIds: ['s1', 's3'] }).map((e) => e.id);
+
+    expect(kept).toEqual(['a', 'c', 'd']);
+  });
   it('by month', () => expect(ids({ month: '2026-10' })).toEqual(['b']));
   it('by payment status', () => {
     expect(ids({ status: 'paid' })).toEqual(['a']);
@@ -94,5 +100,16 @@ describe('filterExpenses', () => {
   it('searches the document number and the items', () => {
     expect(ids({ query: 'inv-45' })).toEqual(['a']);
     expect(ids({ query: 'בלם' })).toEqual(['c']);
+  });
+});
+
+describe('hasFilters', () => {
+  it('is false with no filter, also for a new empty list of suppliers', () => {
+    expect(hasFilters(NO_FILTERS)).toBe(false);
+    expect(hasFilters({ ...NO_FILTERS, supplierIds: [] })).toBe(false);
+  });
+
+  it('is true with a supplier selected', () => {
+    expect(hasFilters({ ...NO_FILTERS, supplierIds: ['s1'] })).toBe(true);
   });
 });
