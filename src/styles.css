@@ -20,6 +20,10 @@
   --primary-d: #1d2d44;
   --primary-soft: #e8ecf1;
   --text: #0d1321;
+  /* The arrow of a select (2026-12-16). It is the same arrow as in the combo box
+     (components/ComboBox): a chevron of 15px, 9.5px from the end of the field.
+     The browser arrow is at the edge of the field, thus the two did not agree. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%230d1321' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --muted: #748cab;
   --muted-d: #52708f;
   --shadow: 0 10px 30px rgba(13, 19, 33, 0.08);

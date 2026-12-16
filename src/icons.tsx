@@ -116,16 +116,19 @@ export const IconClock = () => (
 
 /**
  * The side that a chevron points to.
- * The values are the names of the two sides of the screen, not of the reading order.
+ * The values are the names of the sides of the screen, not of the reading order.
  */
 export enum ChevronSide {
   Left = 'left',
   Right = 'right',
+  /** The arrow of a list that opens below its field. */
+  Down = 'down',
 }
 
 const CHEVRON_PATHS: Record<ChevronSide, string> = {
   [ChevronSide.Left]: 'm15 6-6 6 6 6',
   [ChevronSide.Right]: 'm9 6 6 6-6 6',
+  [ChevronSide.Down]: 'm6 9 6 6 6-6',
 };
 
 /**

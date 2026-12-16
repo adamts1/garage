@@ -29,7 +29,7 @@
    cannot be swapped (attach_expense_document). */
 
 import {
-  applyDocumentDiscount, DEFAULT_EXPENSE_CATEGORIES, DuplicateInvoiceError, draftFromExtraction, attachExpenseDocument,
+  applyDocumentDiscount, DuplicateInvoiceError, draftFromExtraction, attachExpenseDocument,
   expenseDocumentFiles, money, saveScannedExpense, scanChecks, VAT,
   type DocumentFileLink, type ExtractResponse, type PartDef, type ScanDraft, type Supplier,
   type SupplierExpense,
@@ -37,7 +37,8 @@ import {
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
-import { CheckboxField, SelectField, TextField } from '../../components/Field';
+import { ComboBox, type ComboOption } from '../../components/ComboBox';
+import { CheckboxField, Field, SelectField, TextField } from '../../components/Field';
 import Modal from '../../components/Modal/Modal';
 import { usePickPart } from '../../features/works/usePickers';
 import { IconBox, IconTrash } from '../../icons';
@@ -46,21 +47,32 @@ import { DocumentPane, DropZone } from './DocumentPane';
 import styles from './ExpenseDrawer.module.css';
 import { useExpenseDocument, type DocError } from './useExpenseDocument';
 import {
-  blankExpense, blankLine, draftSubtotal, expenseToDraft, lineQty, previewTotals, readyLines,
+  blankExpense, blankLine, chequeDateFor, draftSubtotal, expenseToDraft, lineQty, previewTotals, readyLines,
   type DraftLine, type ExpenseDraft,
 } from './useExpenses';
-
-/** What a garage buys, offered before anything has been typed. Categories
- *  already used are added to these; iCount matches a category by name and
- *  creates it when new, so any of them is a valid answer. Shared with the
- *  phone's form. */
-export const DEFAULT_CATEGORIES: readonly string[] = DEFAULT_EXPENSE_CATEGORIES;
 
 /** The supplier select's "a supplier not on file yet" option. */
 const NEW_SUPPLIER = '__new__';
 
 type LineFlag = 'desc' | 'qty' | 'unitPrice';
 type Mode = 'upload' | 'manual';
+type SupplierMatch = 'tax_id' | 'name';
+
+/**
+ * Gives the hint under the supplier field after a reading of the document.
+ * The hint tells how the reading found the supplier on file.
+ */
+function supplierMatchHint(matchedBy: SupplierMatch | null): string | undefined {
+  if (matchedBy === 'tax_id') {
+    return 'expenses.doc.matchedTax';
+  }
+
+  if (matchedBy === 'name') {
+    return 'expenses.doc.matchedName';
+  }
+
+  return undefined;
+}
 
 /** What a reading left behind for the checks: the document's own figures and
  *  how its VAT was read. Null until the document has been read. */
@@ -74,8 +86,6 @@ interface ReadState {
 
 export interface ExpenseDrawerProps {
   suppliers: Supplier[];
-  /** Categories already on file, offered beside the defaults. */
-  usedCategories: string[];
   busy: boolean;
   /** Resolves true once saved — only then does the drawer close. */
   onSave: (draft: ExpenseDraft) => Promise<boolean>;
@@ -94,7 +104,7 @@ export interface ExpenseDrawerProps {
 }
 
 export default function ExpenseDrawer({
-  suppliers, usedCategories, busy, onSave, onSavedWithDocument, onClose, initialDate,
+  suppliers, busy, onSave, onSavedWithDocument, onClose, initialDate,
   expense, onUpdate, onDelete, onPrint,
 }: ExpenseDrawerProps) {
   const { t } = useTranslation();
@@ -110,7 +120,7 @@ export default function ExpenseDrawer({
     ? expenseToDraft(expense)
     : { ...blankExpense(), ...(initialDate ? { date: initialDate } : {}) }));
   const [newSupplier, setNewSupplier] = useState({ name: '', taxId: '' });
-  const [matchedBy, setMatchedBy] = useState<'tax_id' | 'name' | null>(null);
+  const [matchedBy, setMatchedBy] = useState<SupplierMatch | null>(null);
   const [read, setRead] = useState<ReadState | null>(null);
   const [flags, setFlags] = useState<Record<string, LineFlag[]>>({});
   const [acceptMismatch, setAcceptMismatch] = useState(false);
@@ -134,11 +144,32 @@ export default function ExpenseDrawer({
     value: draft[key],
     onChange: (e: { target: { value: string } }) => {
       setDraft((prev) => ({ ...prev, [key]: e.target.value }));
-      if (key === 'supplierId') setMatchedBy(null);
     },
   });
 
-  const categories = [...new Set([...DEFAULT_CATEGORIES, ...usedCategories.filter(Boolean)])];
+  const supplierOptions: ComboOption[] = suppliers.map((supplier) => ({
+    value: supplier.id,
+    label: supplier.name,
+  }));
+
+  /**
+   * A supplier that is not on file yet is a choice only for a new expense.
+   * An expense on file keeps a supplier from the list.
+   */
+  const newSupplierOption: ComboOption | undefined = editing
+    ? undefined
+    : {
+      value: NEW_SUPPLIER,
+      label: t('expenses.doc.newSupplier'),
+    };
+
+  const pickSupplier = (supplierId: string): void => {
+    setDraft((prev) => ({
+      ...prev,
+      supplierId,
+    }));
+    setMatchedBy(null);
+  };
 
   const sayDocError = (err: DocError | null) => {
     if (err) dispatch(showErrorKey(`expenses.doc.error.${err}`));
@@ -210,7 +241,7 @@ export default function ExpenseDrawer({
   const supplierOk = existingSupplier != null
     || (draft.supplierId === NEW_SUPPLIER && newSupplier.name.trim().length > 0);
   const mismatchBlocks = checks?.mismatch != null && !acceptMismatch;
-  const canSave = supplierOk && Boolean(draft.date) && Boolean(draft.category)
+  const canSave = supplierOk && Boolean(draft.date)
     && !readyLines(draft.lines).incomplete && subtotal > 0 && !mismatchBlocks && !doc.reading;
 
   const patchLine = (uid: string, over: Partial<DraftLine>) => {
@@ -259,7 +290,7 @@ export default function ExpenseDrawer({
         paid: draft.paid,
         dueDate: draft.dueDate || null,
         chequeNumber: draft.chequeNumber || null,
-        chequeDate: draft.chequeDate || null,
+        chequeDate: chequeDateFor(draft),
         category: draft.category,
         description: draft.description,
         pages: doc.names,
@@ -367,15 +398,28 @@ export default function ExpenseDrawer({
             </Button>
           )}
         </div>
-        <SelectField
-          label="expenses.fields.supplier" required data-autofocus {...set('supplierId')}
-          hint={matchedBy === 'tax_id' ? 'expenses.doc.matchedTax' : matchedBy === 'name' ? 'expenses.doc.matchedName' : undefined}
-          className={matchedBy === 'name' ? styles.warn : undefined}
-        >
-          <option value="">{t('expenses.pickSupplier')}</option>
-          {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          {!editing && <option value={NEW_SUPPLIER}>{t('expenses.doc.newSupplier')}</option>}
-        </SelectField>
+        <div className={styles.pair}>
+          <Field
+            label="expenses.fields.supplier"
+            required
+            hint={supplierMatchHint(matchedBy)}
+            className={matchedBy === 'name' ? styles.warn : undefined}
+          >
+            {(field) => (
+              <ComboBox
+                options={supplierOptions}
+                pinned={newSupplierOption}
+                value={draft.supplierId}
+                onChange={pickSupplier}
+                placeholder="expenses.pickSupplier"
+                controlProps={field.controlProps}
+                shouldAutofocus
+              />
+            )}
+          </Field>
+          <TextField label="expenses.fields.date" required type="date" {...set('date')}
+            className={read && !draft.date ? styles.warn : undefined} />
+        </div>
         {draft.supplierId === NEW_SUPPLIER && (
           <div className={styles.pair}>
             <TextField
@@ -389,17 +433,12 @@ export default function ExpenseDrawer({
             />
           </div>
         )}
+        {/**
+          * The category is not on the form since 2026-12-16 (the garage's ask).
+          * An expense on file keeps the category that it has.
+          */}
         <div className={styles.pair}>
-          <TextField label="expenses.fields.date" required type="date" {...set('date')}
-            className={read && !draft.date ? styles.warn : undefined} />
           <TextField label="expenses.drawer.reference" {...set('reference')} />
-        </div>
-        <div className={styles.pair}>
-          <SelectField label="expenses.fields.category" required {...set('category')}
-            className={read && !draft.category ? styles.warn : undefined}>
-            <option value="">{t('expenses.drawer.pickCategory')}</option>
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </SelectField>
           <TextField label="expenses.fields.description" {...set('description')} />
         </div>
       </section>
@@ -472,7 +511,7 @@ export default function ExpenseDrawer({
 
       <section className={styles.section}>
         <h4 className={styles.sectionTitle}>{t('expenses.drawer.payment')}</h4>
-        <div className={styles.pair}>
+        <div className={styles.trio}>
           <SelectField label="expenses.drawer.vat" required {...set('vatRate')}
             className={read?.vatBasis === 'unclear' ? styles.warn : undefined}>
             <option value={String(VAT)}>18%</option>
@@ -481,29 +520,27 @@ export default function ExpenseDrawer({
           {/* Blank is on receipt, the common case — left blank rather than
               pre-filled, which would be an answer nobody gave. This is what
               ages the bill in the obligo and aging reports. */}
-          <TextField label="expenses.fields.dueDate" hint="expenses.dueDateHint" type="date" {...set('dueDate')} />
+          <TextField
+            label="expenses.fields.dueDate"
+            hint={draft.chequeNumber.trim() ? 'expenses.dueDateChequeHint' : 'expenses.dueDateHint'}
+            type="date"
+            {...set('dueDate')}
+          />
+          {/* The cheque number is always offered (2026-11-15): it used to
+              appear only once "paid" was ticked, and nobody found it there. */}
+          <TextField label="expenses.fields.chequeNumber" inputMode="numeric" dir="ltr" {...set('chequeNumber')} />
         </div>
         {vatNote && <p className={styles.note}>{t(vatNote)}</p>}
         {checks?.vatMismatch && <p className={styles.note}>{t('expenses.doc.vatOff')}</p>}
-        {/* The cheque number is always offered (2026-11-15): it used to
-            appear only once "paid" was ticked, and nobody found it there. */}
-        <div className={styles.pair}>
-          <TextField label="expenses.fields.chequeNumber" inputMode="numeric" dir="ltr" {...set('chequeNumber')} />
-          <div />
-        </div>
+        {/**
+          * The date on the cheque is not on the form since 2026-12-16 (the garage's ask).
+          * With a cheque number, the due date is saved as the date on the cheque (chequeDateFor).
+          */}
         <CheckboxField
           label="expenses.drawer.paid"
           checked={draft.paid}
           onChange={(e) => setDraft((prev) => ({ ...prev, paid: e.target.checked }))}
         />
-        {/* A cheque is the one payment that lands on a day of its own
-            choosing — that date is the whole subject of the obligo report. */}
-        {draft.paid && (
-          <div className={styles.pair}>
-            <TextField label="expenses.fields.chequeDate" hint="expenses.chequeDateHint" type="date" {...set('chequeDate')} />
-            <div />
-          </div>
-        )}
       </section>
 
       {/* Typing a new expense: the invoice can still go with it, unread. */}

@@ -1,6 +1,6 @@
 import type { SupplierExpense } from '@garage/shared';
 import { describe, expect, it } from 'vitest';
-import { ALL_SUPPLIERS, byMonth, bySupplier, filterBills, landsOn, obligoTotals, supplierOptions } from './obligoRollUp';
+import { byMonth, bySupplier, filterBills, landsOn, obligoTotals, supplierOptions } from './obligoRollUp';
 
 const TODAY = '2026-08-09';
 
@@ -128,15 +128,24 @@ describe('filterBills', () => {
 
   it('keeps the bills of one supplier inside the dates, both filters together', () => {
     const kept: SupplierExpense[] = filterBills(bills, {
-      supplierId: 'a',
+      supplierIds: ['a'],
       range: { from: '2026-08-01', to: '2026-08-31' },
     });
 
     expect(kept.map((expense) => expense.id)).toEqual(['a-august']);
   });
 
+  it('keeps the bills of several suppliers', () => {
+    const kept: SupplierExpense[] = filterBills(bills, {
+      supplierIds: ['a', 'b'],
+      range: { from: '2026-08-01', to: '2026-08-31' },
+    });
+
+    expect(kept.map((expense) => expense.id)).toEqual(['a-august', 'b-august']);
+  });
+
   it('keeps all the bills when no filter is set', () => {
-    expect(filterBills(bills, { supplierId: ALL_SUPPLIERS, range: { from: '', to: '' } })).toHaveLength(3);
+    expect(filterBills(bills, { supplierIds: [], range: { from: '', to: '' } })).toHaveLength(3);
   });
 
   /**
@@ -147,8 +156,8 @@ describe('filterBills', () => {
     const withCheque: SupplierExpense = bill({ dueDate: '2026-08-01', chequeDate: '2026-10-15' });
 
     expect(landsOn(withCheque)).toBe('2026-10-15');
-    expect(filterBills([withCheque], { supplierId: ALL_SUPPLIERS, range: { from: '2026-10-01', to: '' } })).toHaveLength(1);
-    expect(filterBills([withCheque], { supplierId: ALL_SUPPLIERS, range: { from: '', to: '2026-08-31' } })).toHaveLength(0);
+    expect(filterBills([withCheque], { supplierIds: [], range: { from: '2026-10-01', to: '' } })).toHaveLength(1);
+    expect(filterBills([withCheque], { supplierIds: [], range: { from: '', to: '2026-08-31' } })).toHaveLength(0);
   });
 });
 

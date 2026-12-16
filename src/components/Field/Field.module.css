@@ -57,6 +57,17 @@
   box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
+/* The arrow agrees with the arrow of the combo box on the same form. */
+select.control {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: left 9.5px center;
+  background-size: 15px 15px;
+  padding-inline-end: 34px;
+}
+
 textarea.control {
   resize: vertical;
   min-height: 70px;
@@ -77,6 +88,9 @@ textarea.control {
   padding: 9px 11px;
   border-radius: 9px;
   font-size: 15.5px;
+}
+.dense select.control {
+  padding-inline-end: 34px;
 }
 .dense textarea.control {
   min-height: 62px;

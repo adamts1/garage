@@ -1,8 +1,9 @@
 import { linesSummary, money } from '@garage/shared';
 import type { SupplierExpense } from '@garage/shared';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
+import { MultiComboBox, type ComboOption } from '../../components/ComboBox';
 import { EmptyState } from '../../components/EmptyState';
 import { ClearFilters, Filter, FilterBar } from '../../components/FilterBar';
 import { KpiCard, KpiRow } from '../../components/KpiCard';
@@ -30,6 +31,14 @@ export default function ExpensesPage() {
   /* Kept between drawers: entering a stack of one day's invoices is the normal
      way this screen is used. */
   const [lastDate, setLastDate] = useState(today);
+
+  const supplierOptions: ComboOption[] = useMemo(
+    () => suppliers.map((supplier) => ({
+      value: supplier.id,
+      label: supplier.name,
+    })),
+    [suppliers],
+  );
 
   const columns: Column<SupplierExpense>[] = [
     {
@@ -128,7 +137,7 @@ export default function ExpensesPage() {
           /* Open with no supplier on file too: uploading an invoice creates
              its supplier from the document. */
           <Button variant="primary" onClick={() => setAdding(true)}>
-            ＋ {t('expenses.drawer.title')}
+            {t('expenses.drawer.title')}
           </Button>
         }
       />
@@ -146,13 +155,18 @@ export default function ExpensesPage() {
       </KpiRow>
 
       <FilterBar>
-        <Filter label="expenses.fields.supplier">
+        <Filter label="expenses.filters.suppliers">
           {(id) => (
-            <select id={id} value={filters.supplierId}
-              onChange={(e) => setFilters((f) => ({ ...f, supplierId: e.target.value }))}>
-              <option value="">{t('expenses.filters.all')}</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <MultiComboBox
+              inputId={id}
+              options={supplierOptions}
+              values={filters.supplierIds}
+              placeholder="expenses.filters.allSuppliers"
+              onChange={(supplierIds: string[]) => setFilters((current) => ({
+                ...current,
+                supplierIds,
+              }))}
+            />
           )}
         </Filter>
         <Filter label="expenses.filters.month">
@@ -192,7 +206,6 @@ export default function ExpensesPage() {
       {adding && (
         <ExpenseDrawer
           suppliers={suppliers}
-          usedCategories={ex.usedCategories}
           busy={ex.busy}
           initialDate={lastDate}
           onSave={async (draft) => {
@@ -210,7 +223,6 @@ export default function ExpensesPage() {
           key={opened.id}
           expense={opened}
           suppliers={suppliers}
-          usedCategories={ex.usedCategories}
           busy={ex.busy}
           onSave={async () => false}
           onUpdate={ex.update}

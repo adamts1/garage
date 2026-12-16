@@ -1,0 +1,139 @@
+/* The list opens under the input and covers what is below it. */
+.box {
+  position: relative;
+  width: 100%;
+}
+
+/* Space on the left for the arrow button. */
+.input {
+  padding-inline-end: 34px;
+}
+
+/* The arrow looks like the arrow of a native select beside it (2026-12-16, the garage's ask):
+   the same size, the same colour and the same place. */
+.toggle {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.toggle svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
+}
+
+.list {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(13, 19, 33, 0.14);
+  text-align: right;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text);
+  cursor: pointer;
+}
+.active {
+  background: var(--surface-2);
+}
+
+.check {
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.empty {
+  padding: 8px 10px;
+  font-size: 14px;
+  color: var(--muted-d);
+}
+
+/* ---- several choices: chips and an input in one box ---- */
+.multiBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 4px 8px;
+  padding-inline-end: 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: text;
+}
+.multiBox:focus-within {
+  border-color: var(--slate);
+}
+
+/* Stronger than the filter bar rule for an input, which adds a border and padding. */
+.multiBox .multiInput {
+  flex: 1;
+  min-width: 70px;
+  padding: 5px 2px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  text-align: right;
+}
+.multiBox .multiInput:focus {
+  outline: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-d);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chipRemove {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.chipRemove:hover {
+  background: rgba(13, 19, 33, 0.1);
+}

@@ -65,6 +65,22 @@ export const draftSubtotal = (lines: readonly DraftLine[]) => linesSubtotal(read
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * Gives the date on the cheque that goes to the database.
+ * The form has no field for the date on the cheque since 2026-12-16.
+ * The garage writes the date on the cheque as the due date, thus the due date is the date on the cheque.
+ * An empty due date means payment on receipt, thus the cheque has the date of the expense.
+ * An old date on the cheque stays when there is no cheque number or no due date,
+ * because the form does not show it and cannot replace it with a better date.
+ */
+export function chequeDateFor(draft: ExpenseDraft): string | null {
+  if (!draft.chequeNumber.trim()) {
+    return draft.chequeDate || null;
+  }
+
+  return draft.dueDate || draft.chequeDate || draft.date || null;
+}
+
 export const blankExpense = (): ExpenseDraft => ({
   supplierId: '', date: today(), description: '', category: '',
   reference: '', lines: [blankLine()], vatRate: '0.18', paid: false,
@@ -107,27 +123,68 @@ export function expenseToDraft(e: SupplierExpense): ExpenseDraft {
 export type ExpenseStatusFilter = 'all' | 'paid' | 'unpaid';
 
 export interface ExpenseFilters {
-  supplierId: string;   // '' = every supplier
+  /** The ids of the selected suppliers. An empty list keeps all the suppliers. */
+  supplierIds: string[];
   month: string;        // YYYY-MM, '' = any
   status: ExpenseStatusFilter;
   query: string;
 }
 
-export const NO_FILTERS: ExpenseFilters = { supplierId: '', month: '', status: 'all', query: '' };
+export const NO_FILTERS: ExpenseFilters = {
+  supplierIds: [],
+  month: '',
+  status: 'all',
+  query: '',
+};
+
+/**
+ * Tells if a filter is set.
+ * The supplier filter is a list, thus we look at its length and not at the reference.
+ */
+export function hasFilters(filters: ExpenseFilters): boolean {
+  return filters.supplierIds.length > 0
+    || filters.month !== NO_FILTERS.month
+    || filters.status !== NO_FILTERS.status
+    || filters.query !== NO_FILTERS.query;
+}
 
 /** The rows the filter bar asks for. Pure, so it can be tested on its own.
  *  The search reads the supplier, the supplier's document number, the
  *  cheque number, the description and the items — what someone holding the paper would type. */
-export function filterExpenses(rows: readonly SupplierExpense[], f: ExpenseFilters): SupplierExpense[] {
-  const q = f.query.trim().toLowerCase();
-  return rows.filter((e) => {
-    if (f.supplierId && e.supplierId !== f.supplierId) return false;
-    if (f.month && !e.date.startsWith(f.month)) return false;
-    if (f.status === 'paid' && !e.paid) return false;
-    if (f.status === 'unpaid' && e.paid) return false;
-    if (!q) return true;
-    return [e.supplierName, e.reference, e.chequeNumber, e.description, e.category, ...e.lines.map((l) => l.desc)]
-      .some((v) => v?.toLowerCase().includes(q));
+export function filterExpenses(rows: readonly SupplierExpense[], filters: ExpenseFilters): SupplierExpense[] {
+  const query: string = filters.query.trim().toLowerCase();
+
+  return rows.filter((expense) => {
+    if (filters.supplierIds.length > 0 && !filters.supplierIds.includes(expense.supplierId)) {
+      return false;
+    }
+
+    if (filters.month && !expense.date.startsWith(filters.month)) {
+      return false;
+    }
+
+    if (filters.status === 'paid' && !expense.paid) {
+      return false;
+    }
+
+    if (filters.status === 'unpaid' && expense.paid) {
+      return false;
+    }
+
+    if (!query) {
+      return true;
+    }
+
+    const searched: (string | null)[] = [
+      expense.supplierName,
+      expense.reference,
+      expense.chequeNumber,
+      expense.description,
+      expense.category,
+      ...expense.lines.map((line) => line.desc),
+    ];
+
+    return searched.some((value) => value?.toLowerCase().includes(query));
   });
 }
 
@@ -140,10 +197,6 @@ export function useExpenses() {
   const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState<ExpenseFilters>(NO_FILTERS);
   const shown = useMemo(() => filterExpenses(rows, filters), [rows, filters]);
-  const usedCategories = useMemo(
-    () => [...new Set(rows.map((e) => e.category ?? '').filter(Boolean))].sort(),
-    [rows],
-  );
 
   const load = useCallback(() => {
     listExpenses().then(setRows).catch((e) => dispatch(showError(e)));
@@ -166,7 +219,11 @@ export function useExpenses() {
           supplierId: draft.supplierId,
           date: draft.date,
           description: draft.description,
-          category: draft.category,
+          /**
+           * The form has no category field since 2026-12-16.
+           * An empty category goes to the database as null, not as an empty string.
+           */
+          category: draft.category || undefined,
           reference: draft.reference,
           lines,
           subtotal,
@@ -176,7 +233,7 @@ export function useExpenses() {
              said", and storing '' would be a date the database has to reject. */
           dueDate: draft.dueDate || null,
           chequeNumber: draft.chequeNumber || null,
-          chequeDate: draft.chequeDate || null,
+          chequeDate: chequeDateFor(draft),
         }));
 
         /* Saved here only. Pushing expenses to iCount was switched off on
@@ -208,7 +265,11 @@ export function useExpenses() {
           supplierId: draft.supplierId,
           date: draft.date,
           description: draft.description,
-          category: draft.category,
+          /**
+           * The form has no category field since 2026-12-16.
+           * An empty category goes to the database as null, not as an empty string.
+           */
+          category: draft.category || undefined,
           reference: draft.reference,
           lines,
           subtotal,
@@ -216,7 +277,7 @@ export function useExpenses() {
           paid: draft.paid,
           dueDate: draft.dueDate || null,
           chequeNumber: draft.chequeNumber || null,
-          chequeDate: draft.chequeDate || null,
+          chequeDate: chequeDateFor(draft),
         }));
         dispatch(showSuccess('expenses.updated'));
         load();
@@ -278,9 +339,9 @@ export function useExpenses() {
   /* The cards count every expense, not the filtered ones: they answer "what
      do we owe", which a search box should not change. */
   return {
-    rows, shown, suppliers, usedCategories, busy, totals,
+    rows, shown, suppliers, busy, totals,
     filters, setFilters,
-    filtered: (Object.keys(NO_FILTERS) as (keyof ExpenseFilters)[]).some((k) => filters[k] !== NO_FILTERS[k]),
+    filtered: hasFilters(filters),
     create, update, togglePaid, remove,
     /** After a save that went around create() — one with a document. */
     reload: load,

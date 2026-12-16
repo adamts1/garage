@@ -37,6 +37,17 @@
   text-align: right;
 }
 
+/* The arrow agrees with the arrow of the combo box in the same bar. */
+.filter select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: left 9.5px center;
+  background-size: 15px 15px;
+  padding-inline-end: 34px;
+}
+
 .filter input:focus,
 .filter select:focus {
   outline: none;

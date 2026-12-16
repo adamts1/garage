@@ -121,7 +121,8 @@ describe('the obligo report', () => {
   it('filters by supplier and by dates together', async () => {
     await renderReport();
 
-    fireEvent.change(screen.getByLabelText('ספק'), { target: { value: 'supplier-0' } });
+    fireEvent.change(screen.getByLabelText('ספקים'), { target: { value: 'ספק 1' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'ספק 1' }));
     fireEvent.change(screen.getByLabelText('מועד תשלום מתאריך'), { target: { value: '2026-08-01' } });
 
     expect(within(table()).queryByText('ספק 30')).toBeNull();
@@ -133,6 +134,22 @@ describe('the obligo report', () => {
 
     expect(html).toContain('ספק: ספק 1');
     expect(html).toContain('מועד תשלום: 01/08/2026 - היום');
+  });
+
+  it('filters by several suppliers', async () => {
+    await renderReport();
+
+    const input: HTMLElement = screen.getByLabelText('ספקים');
+
+    fireEvent.change(input, { target: { value: 'ספק 30' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'ספק 30' }));
+    fireEvent.change(input, { target: { value: 'ספק 29' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'ספק 29' }));
+
+    expect(within(table()).getByText('ספק 30')).toBeTruthy();
+    expect(within(table()).getByText('ספק 29')).toBeTruthy();
+    expect(within(table()).queryByText('ספק 1')).toBeNull();
+    expect(printSheet()).toContain('ספקים: ספק 30, ספק 29');
   });
 
   it('has no export to Excel', async () => {
