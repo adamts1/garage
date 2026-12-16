@@ -230,7 +230,8 @@
 .warn select,
 .warn input {
   border-color: var(--warn);
-  background: var(--warn-soft);
+  /* Only the colour: the shorthand would remove the arrow of a select. */
+  background-color: var(--warn-soft);
 }
 .line input.inputWarn {
   border: 2px solid var(--warn);
