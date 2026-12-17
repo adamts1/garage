@@ -1265,6 +1265,18 @@
     "reactivated": "העובד הופעל",
     "retire": "השבת",
     "reactivate": "הפעל",
+    "avatar": {
+      "change": "החלף תמונה",
+      "add": "הוסף תמונה",
+      "remove": "הסר תמונה",
+      "removeConfirm": "להסיר את התמונה של {{name}}?",
+      "uploaded": "התמונה נשמרה",
+      "removed": "התמונה הוסרה",
+      "unreadable": "הדפדפן לא מצליח לקרוא את הקובץ כתמונה",
+      "ofName": "התמונה של {{name}}",
+      "mine": "התמונה שלי",
+      "mineHint": "לחיצה מחליפה את התמונה שלך"
+    },
     "active": "פעיל",
     "inactive": "לא פעיל",
     "codeHint": "למשל dk",

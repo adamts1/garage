@@ -36,6 +36,7 @@ const DAY = '2026-12-08';
 
 const worker: Worker = {
   id: 'w1', code: 'dk', name: 'דני המכונאי', initials: 'דמ', color: '#3e5c76', position: 0, active: true, userId: null,
+  avatarPath: null, avatarUpdatedAt: null,
 };
 
 function appointment(id: string, time: string, over: Partial<Appointment> = {}): Appointment {

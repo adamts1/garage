@@ -216,6 +216,7 @@ describe('the hours of a day', () => {
 describe('a ticket from an appointment', () => {
   const worker = (over: Partial<Worker>): Worker => ({
     id: 'worker-1', code: 'dk', name: 'דני', initials: 'דכ', color: '#000', position: 0, active: true, userId: null,
+    avatarPath: null, avatarUpdatedAt: null,
     ...over,
   });
 

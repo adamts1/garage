@@ -6,6 +6,7 @@ import {
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { Avatar } from '../../components/Avatar';
 import SwitchCustomer from '../../features/ticket/SwitchCustomer/SwitchCustomer';
 import { FinalPrice } from '../../features/ticket/FinalPrice/FinalPrice';
 import { isClosed, isSettled, ticketTotals } from '../../features/ticket/ticketTotals';
@@ -205,9 +206,13 @@ export default function TicketPage({
                   so a click anywhere on it opens the list. */}
               <span className="tp-assign">
                 {draft.who && (
-                  <span className="tp-assign-chip" style={{ background: chip.bg }} aria-hidden>
-                    {chip.ini}
-                  </span>
+                  <Avatar
+                    className="tp-assign-chip"
+                    initials={chip.ini}
+                    color={chip.bg}
+                    avatarPath={chip.avatarPath}
+                    size={24}
+                  />
                 )}
                 <select
                   disabled={frozen}

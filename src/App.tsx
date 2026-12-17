@@ -2,6 +2,7 @@ import { garageName, isArchived, isCancelled, listWorkers, signOut, subscribeToT
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { AvatarUrlsProvider } from './components/Avatar';
 import Sidebar from './app/Sidebar';
 import { useLeaveGuard } from './app/useLeaveGuard';
 import { takePrefetched } from './lib/prefetch';
@@ -147,6 +148,7 @@ export default function App() {
   const openTicket = useCallback((k: string) => navigate(ticketPath(k)), [navigate]);
 
   return (
+    <AvatarUrlsProvider workers={workers}>
     <div className={`app-shell${pinned ? '' : ' rail'}`}>
       <Sidebar
         activeCount={activeTickets.length}
@@ -253,5 +255,6 @@ export default function App() {
         </section>
       </main>
     </div>
+    </AvatarUrlsProvider>
   );
 }

@@ -329,7 +329,7 @@ const rowToWorkDef = (r: any): WorkDef => ({
 export const listWorkers = async (): Promise<Worker[]> => {
   const { data, error } = await getClient()
     .from('garage_workers')
-    .select('id, code, name, initials, color, position, active, user_id')
+    .select('id, code, name, initials, color, position, active, user_id, avatar_path, avatar_updated_at')
     .order('position');
   if (error) throw error;
   return (data ?? []).map((r: any): Worker => ({
@@ -341,6 +341,8 @@ export const listWorkers = async (): Promise<Worker[]> => {
     position: r.position,
     active: r.active,
     userId: r.user_id ?? null,
+    avatarPath: r.avatar_path ?? null,
+    avatarUpdatedAt: r.avatar_updated_at ?? null,
   }));
 };
 
@@ -369,6 +371,8 @@ export const listStaff = async (): Promise<Staff[]> => {
     userId: r.user_id ?? null,
     email: r.email ?? null,
     role: r.role ?? null,
+    avatarPath: r.avatar_path ?? null,
+    avatarUpdatedAt: r.avatar_updated_at ?? null,
   }));
 };
 
@@ -398,6 +402,7 @@ export const createStaff = async (s: NewStaff): Promise<Worker> => {
   return {
     id: r.id, code: r.code, name: r.name, initials: r.initials,
     color: r.color, position: r.position, active: r.active, userId: r.user_id ?? null,
+    avatarPath: r.avatar_path ?? null, avatarUpdatedAt: r.avatar_updated_at ?? null,
   };
 };
 

@@ -4,21 +4,22 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { CrudForm } from '../../components/CrudForm';
 import { SelectField, TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
 import { CellInput, CellSelect, RowActions, Table, type Column } from '../../components/Table';
+import { useAvatarUpload } from '../../features/avatar/useAvatarUpload';
 import styles from './WorkersPage.module.css';
 import {
   blankStaff, toDraft, useWorkers, WORKER_COLORS,
   type StaffDraft, type WorkerEditDraft,
 } from './useWorkers';
 
-const Avatar = ({ color, initials }: { color: string; initials: string }) => (
-  <span className={styles.avatar} style={{ background: color }}>
-    {initials || '—'}
-  </span>
+/** The chip of the add form: no photo yet, so the initials and the colour. */
+const DraftAvatar = ({ color, initials }: { color: string; initials: string }) => (
+  <Avatar className={styles.avatar} color={color} initials={initials || '—'} size={28} />
 );
 
 /* Squares you can point at, instead of #3e5c76. The colour is the chip on the
@@ -55,6 +56,7 @@ const ColorPicker = ({ value, onChange, label }: {
 export default function WorkersPage() {
   const { t } = useTranslation();
   const { rows, activeCount, busy, create, update, toggleActive, setRole } = useWorkers();
+  const avatarUpload = useAvatarUpload();
 
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<StaffDraft>(blankStaff);
@@ -103,7 +105,19 @@ export default function WorkersPage() {
           </div>
         ) : (
           <div className={styles.person}>
-            <Avatar color={w.color} initials={w.initials} />
+            {/* A click on the face changes it: an admin sets the photo of each
+                worker here. The staff list is live, so the new photo shows
+                when the row comes back. */}
+            <button
+              type="button"
+              className={styles.avatarButton}
+              onClick={() => void avatarUpload.pick(w)}
+              disabled={avatarUpload.busy}
+              title={t(w.avatarPath ? 'workers.avatar.change' : 'workers.avatar.add')}
+              aria-label={t('workers.avatar.ofName', { name: w.name })}
+            >
+              <Avatar className={styles.avatar} color={w.color} initials={w.initials} avatarPath={w.avatarPath} size={28} />
+            </button>
             <span className={w.active ? undefined : styles.retired}>{w.name}</span>
           </div>
         ),
@@ -166,7 +180,7 @@ export default function WorkersPage() {
     },
     {
       key: 'actions',
-      width: 230,
+      width: 300,
       render: (w) => (
         <RowActions>
           {editingId === w.id ? (
@@ -186,6 +200,11 @@ export default function WorkersPage() {
               <Button size="sm" onClick={() => { setEditingId(w.id); setEdit(toDraft(w)); }}>
                 {t('common.edit')}
               </Button>
+              {w.avatarPath && (
+                <Button size="sm" disabled={avatarUpload.busy} onClick={() => void avatarUpload.remove(w)}>
+                  {t('workers.avatar.remove')}
+                </Button>
+              )}
               {/* Retiring is the only way out, and it is reversible: it takes
                   the person off the board AND out of the garage, while every
                   ticket they closed keeps their name. */}
@@ -220,7 +239,7 @@ export default function WorkersPage() {
             <>
               {/* Live preview of the chip that will appear on the board. The
                   colour and the initials are otherwise abstract choices. */}
-              <Avatar
+              <DraftAvatar
                 color={draft.color}
                 initials={draft.initials.trim() || suggestInitials(draft.name)}
               />
