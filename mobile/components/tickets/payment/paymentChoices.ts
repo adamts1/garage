@@ -2,6 +2,10 @@
  * The ways a customer pays at the counter, as the phone offers them.
  * The codes are the codes that the database stores (packages/shared/src/payment.ts).
  * The open charge is not a payment: the ticket closes with a balance to collect.
+ *
+ * A card is not on the list. At a garage with a clearing provider the card is
+ * charged for real, on the web. At a garage without one the card is recorded
+ * on the web too, so that one screen owns every card payment.
  */
 
 import type { PayMethod } from '@garage/shared';
@@ -9,7 +13,6 @@ import { PaymentMode } from './paymentPlan';
 
 export enum PaymentChoice {
   Cash = 'cash',
-  Card = 'card',
   Bit = 'bit',
   BankTransfer = 'bank_transfer',
   Cheque = 'cheque',
@@ -36,14 +39,6 @@ export const PAYMENT_CHOICES: readonly PaymentChoiceInfo[] = [
     labelKey: 'payMethods.cash',
     hintKey: 'payment.methods.cashHint',
     icon: '💵',
-  },
-  {
-    choice: PaymentChoice.Card,
-    method: 'card',
-    labelKey: 'payMethods.card',
-    hintKey: 'payment.methods.cardHint',
-    referenceKey: 'payment.methods.cardRef',
-    icon: '💳',
   },
   {
     choice: PaymentChoice.Bit,
