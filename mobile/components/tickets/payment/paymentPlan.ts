@@ -32,14 +32,12 @@ export enum AmountProblem {
   TooMuch = 'too_much',
 }
 
-/** Four digits in the reference field of a card are its last four digits. */
-const LAST_FOUR_DIGITS = /^\d{4}$/;
-
 export const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
- * The phone never charges a card through the clearing provider.
- * Thus there is no rounding tolerance: the parts must reach the total.
+ * Whether the parts cover the total.
+ * Every part on the phone was typed, thus there is no rounding tolerance.
+ * A card that the provider charged never reaches this flow: it blocks it.
  */
 export function isPaidInFull(parts: readonly PaymentPart[], total: number): boolean {
   return parts.length > 0 && paymentsTotal(parts) >= round2(total);
@@ -77,12 +75,8 @@ export interface PaymentAnswer {
   method: PayMethod | null;
   /** What is taken by this method, VAT included. Zero for the open charge. */
   amount: number;
-  /** The last digits of a card, a cheque number, a transfer reference. Empty when none was typed. */
+  /** A cheque number, a transfer reference. Empty when none was typed. */
   reference: string;
-  /** The approval number from the slip of the terminal. Empty when none was typed. */
-  approvalNumber: string;
-  /** Regular installments on a card. One for a single payment and for every other method. */
-  installments: number;
 }
 
 /**
@@ -92,27 +86,10 @@ export interface PaymentAnswer {
 export function partOf(answer: PaymentAnswer): PaymentPart {
   const method: PayMethod = answer.method ?? 'other';
   const reference: string = answer.reference.trim();
-  const approvalNumber: string = answer.approvalNumber.trim();
   const part: PaymentPart = { method, amount: answer.amount };
 
   if (reference !== '') {
     part.reference = reference;
-  }
-
-  if (method !== 'card') {
-    return part;
-  }
-
-  if (answer.installments > 1) {
-    part.installments = answer.installments;
-  }
-
-  if (LAST_FOUR_DIGITS.test(reference)) {
-    part.cardLast4 = reference;
-  }
-
-  if (approvalNumber !== '') {
-    part.approvalNumber = approvalNumber;
   }
 
   return part;
