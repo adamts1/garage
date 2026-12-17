@@ -1,25 +1,23 @@
 import {
-  getCurrentUserId, isGarageAdmin, suggestInitials, type GarageRole, type Staff,
+  getCurrentUserId, isGarageAdmin, suggestInitials, type GarageRole, type Staff, type Worker,
 } from '@garage/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { CrudForm } from '../../components/CrudForm';
 import { SelectField, TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
 import { CellInput, CellSelect, RowActions, Table, type Column } from '../../components/Table';
+import AvatarField from '../../features/avatar/AvatarField';
+import { KEEP_PHOTO, releasePhotoDraft, type PhotoDraft } from '../../features/avatar/photoDraft';
+import { useAvatarUpload } from '../../features/avatar/useAvatarUpload';
 import styles from './WorkersPage.module.css';
 import {
   blankStaff, toDraft, useWorkers, WORKER_COLORS,
   type StaffDraft, type WorkerEditDraft,
 } from './useWorkers';
-
-const Avatar = ({ color, initials }: { color: string; initials: string }) => (
-  <span className={styles.avatar} style={{ background: color }}>
-    {initials || '—'}
-  </span>
-);
 
 /* Squares you can point at, instead of #3e5c76. The colour is the chip on the
    board — an entirely visual decision, and a hex code is the one way to make it
@@ -55,11 +53,20 @@ const ColorPicker = ({ value, onChange, label }: {
 export default function WorkersPage() {
   const { t } = useTranslation();
   const { rows, activeCount, busy, create, update, toggleActive, setRole } = useWorkers();
+  const avatarUpload = useAvatarUpload();
 
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<StaffDraft>(blankStaff);
+  /**
+   * The photo is a field of the form like the name: chosen now, written
+   * with the save. The add form and the row editor each hold their own choice.
+   */
+  const [photo, setPhoto] = useState<PhotoDraft>(KEEP_PHOTO);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [edit, setEdit] = useState<WorkerEditDraft>(toDraft({} as Staff));
+  const [editPhoto, setEditPhoto] = useState<PhotoDraft>(KEEP_PHOTO);
+
+  const isSaving: boolean = busy || avatarUpload.busy;
 
   /* Which row is the person reading the screen. Their own role is shown but not
      offered: see the role column below. */
@@ -83,11 +90,57 @@ export default function WorkersPage() {
       setEdit((prev) => ({ ...prev, [key]: e.target.value })),
   });
 
-  const submitNew = async () => {
-    if (await create(draft)) {
-      setDraft(blankStaff);
-      setAdding(false);
+  const closeAddForm = (): void => {
+    releasePhotoDraft(photo);
+    setPhoto(KEEP_PHOTO);
+    setDraft(blankStaff);
+    setAdding(false);
+  };
+
+  const toggleAddForm = (): void => {
+    if (adding) {
+      closeAddForm();
+      return;
     }
+
+    setAdding(true);
+  };
+
+  /**
+   * The row comes first, because the photo needs its id. A photo that fails
+   * to upload does not undo the new worker: the error shows, the form closes,
+   * and the photo can be added from the row.
+   */
+  const submitNew = async (): Promise<void> => {
+    const worker: Worker | null = await create(draft);
+    if (!worker) {
+      return;
+    }
+
+    await avatarUpload.apply(worker, photo);
+    closeAddForm();
+  };
+
+  const startEdit = (worker: Staff): void => {
+    setEditingId(worker.id);
+    setEdit(toDraft(worker));
+    setEditPhoto(KEEP_PHOTO);
+  };
+
+  const stopEdit = (): void => {
+    releasePhotoDraft(editPhoto);
+    setEditPhoto(KEEP_PHOTO);
+    setEditingId(null);
+  };
+
+  const saveEdit = async (worker: Staff): Promise<void> => {
+    const isRowSaved: boolean = await update(worker.id, edit);
+    if (!isRowSaved) {
+      return;
+    }
+
+    await avatarUpload.apply(worker, editPhoto);
+    stopEdit();
   };
 
   const columns: Column<Staff>[] = [
@@ -98,12 +151,22 @@ export default function WorkersPage() {
       render: (w) =>
         editingId === w.id ? (
           <div className={styles.editRow}>
+            <AvatarField
+              compact
+              size={28}
+              initials={edit.initials.trim() || suggestInitials(edit.name)}
+              color={edit.color}
+              avatarPath={w.avatarPath}
+              draft={editPhoto}
+              onChange={setEditPhoto}
+              disabled={isSaving}
+            />
             <CellInput {...editField('name')} />
             <CellInput className={styles.initialsCell} {...editField('initials')} />
           </div>
         ) : (
           <div className={styles.person}>
-            <Avatar color={w.color} initials={w.initials} />
+            <Avatar className={styles.avatar} color={w.color} initials={w.initials} avatarPath={w.avatarPath} size={28} />
             <span className={w.active ? undefined : styles.retired}>{w.name}</span>
           </div>
         ),
@@ -174,16 +237,16 @@ export default function WorkersPage() {
               <Button
                 variant="primary"
                 size="sm"
-                disabled={!edit.name.trim()}
-                onClick={async () => { if (await update(w.id, edit)) setEditingId(null); }}
+                disabled={!edit.name.trim() || isSaving}
+                onClick={() => void saveEdit(w)}
               >
                 {t('common.save')}
               </Button>
-              <Button size="sm" onClick={() => setEditingId(null)}>{t('common.cancel')}</Button>
+              <Button size="sm" onClick={stopEdit}>{t('common.cancel')}</Button>
             </>
           ) : (
             <>
-              <Button size="sm" onClick={() => { setEditingId(w.id); setEdit(toDraft(w)); }}>
+              <Button size="sm" onClick={() => startEdit(w)}>
                 {t('common.edit')}
               </Button>
               {/* Retiring is the only way out, and it is reversible: it takes
@@ -205,7 +268,7 @@ export default function WorkersPage() {
         title="workers.title"
         count={activeCount}
         actions={
-          <Button variant="primary" onClick={() => setAdding((v) => !v)}>
+          <Button variant="primary" onClick={toggleAddForm}>
             {adding ? t('common.cancel') : t('workers.add')}
           </Button>
         }
@@ -217,21 +280,13 @@ export default function WorkersPage() {
         <CrudForm
           onSubmit={() => void submitNew()}
           actions={
-            <>
-              {/* Live preview of the chip that will appear on the board. The
-                  colour and the initials are otherwise abstract choices. */}
-              <Avatar
-                color={draft.color}
-                initials={draft.initials.trim() || suggestInitials(draft.name)}
-              />
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={busy || !draft.name.trim() || !draft.email.trim() || draft.password.length < 8}
-              >
-                {t('common.save')}
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={isSaving || !draft.name.trim() || !draft.email.trim() || draft.password.length < 8}
+            >
+              {t('common.save')}
+            </Button>
           }
         >
           <TextField label="workers.fields.name" required autoFocus {...draftField('name')} />
@@ -262,6 +317,16 @@ export default function WorkersPage() {
               onChange={(color) => setDraft((prev) => ({ ...prev, color }))}
             />
           </div>
+          {/* The chip as the board will draw it: the photo when one is chosen,
+              otherwise the colour and the initials. */}
+          <AvatarField
+            initials={draft.initials.trim() || suggestInitials(draft.name) || '—'}
+            color={draft.color}
+            avatarPath={null}
+            draft={photo}
+            onChange={setPhoto}
+            disabled={isSaving}
+          />
         </CrudForm>
       )}
 

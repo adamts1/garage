@@ -6,10 +6,17 @@ import { SearchBar } from '../../components/SearchBar';
 import { CrudForm } from '../../components/CrudForm';
 import { TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
-import { CellInput, RowActions, Table, type Column } from '../../components/Table';
+import { CellInput, RowActions, Table, type Column, type SortState } from '../../components/Table';
 import styles from './ItemsPage.module.css';
 import { blankItem, toDraft, useItems, type ItemDraft } from './useItems';
 
+/**
+ * The default order of the stock list: by quantity, the lowest first.
+ */
+export const ITEMS_DEFAULT_SORT: SortState = {
+  key: 'stock',
+  dir: 1,
+};
 
 export default function ItemsPage() {
   const { t } = useTranslation();
@@ -184,6 +191,12 @@ export default function ItemsPage() {
         columns={columns}
         rows={shown}
         rowKey={(i) => i.id}
+        /**
+         * The list opens sorted by quantity, the lowest first. The parts that
+         * are out of stock or almost out are the ones to order, so they come
+         * first. A click on a header still sorts by another column.
+         */
+        defaultSort={ITEMS_DEFAULT_SORT}
         /* "none yet" and "none matched" are different things to be told, and
            the second one should repeat what was searched for. */
         empty={

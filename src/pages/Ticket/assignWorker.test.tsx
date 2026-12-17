@@ -45,7 +45,10 @@ const ticket = (over: Partial<Ticket> = {}): Ticket =>
   }) as Ticket;
 
 const worker = (over: Partial<Worker>): Worker =>
-  ({ id: 'x', code: 'x', name: 'x', initials: 'XX', color: '#3e5c76', position: 1, active: true, userId: null, ...over });
+  ({
+    id: 'x', code: 'x', name: 'x', initials: 'XX', color: '#3e5c76', position: 1, active: true, userId: null,
+    avatarPath: null, avatarUpdatedAt: null, ...over,
+  });
 
 const STAFF = [
   worker({ id: '1', code: 'dani', name: 'דני כהן', initials: 'דכ', position: 1 }),
@@ -54,7 +57,7 @@ const STAFF = [
 ];
 
 const CHIPS = Object.fromEntries(
-  STAFF.map((w) => [w.code, { n: w.name, ini: w.initials, bg: w.color }]),
+  STAFF.map((w) => [w.code, { n: w.name, ini: w.initials, bg: w.color, avatarPath: null, avatarUpdatedAt: null }]),
 );
 
 /** Renders the page and hands back whatever the picker writes to the ticket. */

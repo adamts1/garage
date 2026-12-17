@@ -139,9 +139,9 @@ Deno.serve(async (req) => {
       const fields = { code, name, initials, color };
       const { data: worker, error: wErr } = placeholder
         ? await admin.from('garage_workers').update(fields).eq('id', placeholder.id)
-            .select('id, code, name, initials, color, position, active, user_id').single()
+            .select('id, code, name, initials, color, position, active, user_id, avatar_path, avatar_updated_at').single()
         : await admin.from('garage_workers').insert({ garage_id: garageId, user_id: userId, ...fields })
-            .select('id, code, name, initials, color, position, active, user_id').single();
+            .select('id, code, name, initials, color, position, active, user_id, avatar_path, avatar_updated_at').single();
       if (wErr) {
         await admin.from('garage_members').delete().eq('garage_id', garageId).eq('user_id', userId);
         await undo();

@@ -293,12 +293,19 @@ export interface Worker {
   /** The login behind this worker. NULL for a mechanic with no account and for
    *  the rows that predate the two tables being joined up. */
   userId: string | null;
+  /** The object of the photo in the worker-avatars bucket. NULL shows the initials. */
+  avatarPath: string | null;
+  /** When the photo last changed. Goes into the image link, so a new photo is not read from a cache. */
+  avatarUpdatedAt: string | null;
 }
 
 export interface WorkerChip {
   n: string;
   ini: string;
   bg: string;
+  /** The photo, when the worker has one. The chip shows it in place of the initials. */
+  avatarPath: string | null;
+  avatarUpdatedAt: string | null;
 }
 
 /** Code → chip, for rendering a ticket's assignee. Includes retired workers, so
@@ -307,7 +314,13 @@ export type WorkerMap = Record<string, WorkerChip>;
 
 export const workerMap = (workers: Worker[]): WorkerMap =>
   Object.fromEntries(
-    workers.map((w) => [w.code, { n: w.name, ini: w.initials, bg: w.color }]),
+    workers.map((w) => [w.code, {
+      n: w.name,
+      ini: w.initials,
+      bg: w.color,
+      avatarPath: w.avatarPath ?? null,
+      avatarUpdatedAt: w.avatarUpdatedAt ?? null,
+    }]),
   );
 
 /** What an assignment picker should offer: active workers only, in the garage's
@@ -317,7 +330,7 @@ export const assignableWorkers = (workers: Worker[]): Worker[] =>
 
 /** Shown wherever a ticket has no assignee, or an assignee whose worker row is
  *  gone. Both are genuinely "nobody", and saying so beats an empty chip. */
-export const UNASSIGNED: WorkerChip = { n: 'לא הוקצה', ini: '—', bg: '#8d99ae' };
+export const UNASSIGNED: WorkerChip = { n: 'לא הוקצה', ini: '—', bg: '#8d99ae', avatarPath: null, avatarUpdatedAt: null };
 
 export const workerChip = (workers: WorkerMap, code: string | null): WorkerChip =>
   (code ? workers[code] : undefined) ?? UNASSIGNED;

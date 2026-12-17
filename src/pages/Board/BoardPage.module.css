@@ -64,6 +64,31 @@
   z-index: 2;
 }
 
+/* A worker's filter chip: a bare button around the Avatar, so the photo and
+   the initials get the same ring and the same lift. */
+.avatarButton {
+  all: unset;
+  display: inline-grid;
+  border-radius: 50%;
+  margin-inline-start: -8px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.avatarButton .avatar {
+  margin-inline-start: 0;
+  cursor: pointer;
+}
+.avatarButton:hover {
+  transform: translateY(-2px);
+}
+.avatarButton.on {
+  box-shadow: 0 0 0 2px var(--primary);
+  z-index: 2;
+}
+.avatarButton:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
 .all {
   background: var(--surface-2);
   color: var(--ink);
