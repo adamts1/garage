@@ -4,13 +4,17 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { listWorkers, signedInAs, signOut, type Worker } from '@garage/shared';
+import {
+  avatarRefOf, errorMessage, getCurrentGarage, listWorkers, loadAvatarUrls, removeWorkerAvatar, signedInAs, signOut,
+  uploadWorkerAvatar, type AvatarFile, type AvatarRef, type Worker,
+} from '@garage/shared';
 import { useAuth } from '../../lib/useAuth';
 import { C, s } from '../../lib/theme';
 import { CalendarIcon, HistoryIcon, PowerIcon, ReceiptIcon } from '../ui';
+import { AvatarSource, pickAvatarPicture, squareAvatar } from './avatarUpload';
 
 export function UserSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
@@ -38,6 +42,99 @@ export function UserSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const me = signedInAs(workers);
   const title = me?.name || email || t('auth.user');
   const initial = (me?.initials || email.trim()[0] || '👤').toUpperCase();
+  const myWorker: Worker | null = me?.worker ?? null;
+
+  /* The photo of the signed-in person. One signed link, read when the sheet
+     opens with a photo on the row, and again after a change. */
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [isAvatarBusy, setAvatarBusy] = useState(false);
+  const avatarRef: AvatarRef | null = myWorker ? avatarRefOf(myWorker) : null;
+  const avatarKey: string = avatarRef ? `${avatarRef.path}#${avatarRef.updatedAt ?? ''}` : '';
+  useEffect(() => {
+    if (!avatarRef) {
+      setAvatarUrl(null);
+      return;
+    }
+    let live = true;
+    loadAvatarUrls([avatarRef])
+      .then((urls) => { if (live) setAvatarUrl(urls.get(avatarRef.path) ?? null); })
+      .catch(() => { if (live) setAvatarUrl(null); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avatarKey stands for avatarRef
+  }, [avatarKey]);
+
+  const reloadWorkers = (): void => {
+    listWorkers()
+      .then(setWorkers)
+      .catch(() => {});
+  };
+
+  const changeAvatar = async (source: AvatarSource): Promise<void> => {
+    const garageId: string | undefined = getCurrentGarage()?.id;
+    if (!myWorker || !garageId) {
+      return;
+    }
+    const asset = await pickAvatarPicture(source);
+    if (!asset) {
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const file: AvatarFile = await squareAvatar(asset);
+      await uploadWorkerAvatar(myWorker, garageId, file);
+      reloadWorkers();
+    } catch (error) {
+      Alert.alert(t('auth.avatar.failed'), errorMessage(error));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const removeAvatar = async (): Promise<void> => {
+    const garageId: string | undefined = getCurrentGarage()?.id;
+    if (!myWorker || !garageId) {
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      await removeWorkerAvatar(myWorker, garageId);
+      reloadWorkers();
+    } catch (error) {
+      Alert.alert(t('auth.avatar.failed'), errorMessage(error));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  /**
+   * A tap on the face offers the camera, the library and, when there is a
+   * photo, its removal. The system alert is the action sheet of this app.
+   */
+  const askAvatar = (): void => {
+    if (!myWorker) {
+      Alert.alert(t('auth.avatar.title'), t('auth.avatar.noWorker'));
+      return;
+    }
+    const buttons = [
+      { text: t('auth.avatar.camera'), onPress: (): void => { void changeAvatar(AvatarSource.Camera); } },
+      { text: t('auth.avatar.library'), onPress: (): void => { void changeAvatar(AvatarSource.Library); } },
+    ];
+    if (myWorker.avatarPath) {
+      buttons.push({
+        text: t('auth.avatar.remove'),
+        onPress: (): void => {
+          Alert.alert(t('auth.avatar.remove'), t('auth.avatar.removeConfirm'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('auth.avatar.remove'), style: 'destructive', onPress: (): void => { void removeAvatar(); } },
+          ]);
+        },
+      });
+    }
+    Alert.alert(t('auth.avatar.title'), undefined, [
+      ...buttons,
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
 
   const doSignOut = () => {
     onClose();
@@ -75,18 +172,28 @@ export function UserSheet({ open, onClose }: { open: boolean; onClose: () => voi
           />
 
           <View style={[s.row, { gap: 12, paddingHorizontal: 20, paddingVertical: 12 }]}>
-            <View
+            <Pressable
+              onPress={askAvatar}
+              disabled={isAvatarBusy}
+              accessibilityRole="button"
+              accessibilityLabel={t('auth.avatar.title')}
               style={{
                 width: 44,
                 height: 44,
                 borderRadius: 22,
-                backgroundColor: C.ink,
+                backgroundColor: me?.color ?? C.ink,
                 alignItems: 'center',
                 justifyContent: 'center',
+                overflow: 'hidden',
+                opacity: isAvatarBusy ? 0.6 : 1,
               }}
             >
-              <Text style={{ color: C.onInk, fontSize: 18, fontWeight: '700' }}>{initial}</Text>
-            </View>
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={{ width: 44, height: 44 }} />
+              ) : (
+                <Text style={{ color: C.onInk, fontSize: 18, fontWeight: '700' }}>{initial}</Text>
+              )}
+            </Pressable>
             <View style={{ flex: 1 }}>
               <Text
                 style={{ fontSize: 15, fontWeight: '700', color: C.ink, textAlign: 'right' }}

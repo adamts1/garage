@@ -4,6 +4,7 @@ import {
 } from '@garage/shared';
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { SearchBar } from '../../components/SearchBar';
 import { Table, type Column } from '../../components/Table';
@@ -146,9 +147,14 @@ export default function BoardPage({
       render: (ticket) => {
         const chip = workerChip(workerChips, ticket.who);
         return (
-          <span className={styles.avatar} style={{ background: chip.bg }}>
-            {chip.ini}
-          </span>
+          <Avatar
+            className={styles.avatar}
+            initials={chip.ini}
+            color={chip.bg}
+            avatarPath={chip.avatarPath}
+            size={30}
+            title={chip.n}
+          />
         );
       },
     },
@@ -271,12 +277,17 @@ export default function BoardPage({
             <button
               key={w.code}
               type="button"
-              className={`${styles.avatar}${who === w.code ? ` ${styles.on}` : ''}`}
-              style={{ background: w.color }}
+              className={`${styles.avatarButton}${who === w.code ? ` ${styles.on}` : ''}`}
               title={w.name}
               onClick={() => setWho(who === w.code ? null : w.code)}
             >
-              {w.initials}
+              <Avatar
+                className={styles.avatar}
+                initials={w.initials}
+                color={w.color}
+                avatarPath={w.avatarPath}
+                size={30}
+              />
             </button>
           ))}
         </div>

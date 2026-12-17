@@ -1559,9 +1559,20 @@ button.inv-pill { cursor: pointer; border: 0; font: inherit; }
   text-overflow: ellipsis;
 }
 
+/* The avatar is a button: a click on your own face changes it. Bare, so the
+   chip looks as it did; a ring on focus, a hand on hover when it can act. */
+.who-avatar-button {
+  all: unset;
+  display: inline-grid;
+  border-radius: 50%;
+  flex: none;
+}
+.who-avatar-button:not(:disabled) { cursor: pointer; }
+.who-avatar-button:focus-visible { box-shadow: 0 0 0 2px var(--sand, #f0ebd8); }
+
 /* In the rail the avatar is the whole thing, and it stacks with the status dot
    and the power button the footer already centres. */
-.sidebar.is-rail .who-avatar { margin-bottom: 10px; }
+.sidebar.is-rail .who-avatar-button { margin-bottom: 10px; }
 /* A list's pager sits at the foot of the page — however short the list — and
    stays in view while a long one scrolls. The panel holding it (and whichever
    wrapper the pager is inside: a tab panel, a section) grows to the full

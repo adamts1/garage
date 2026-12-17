@@ -25,6 +25,7 @@ export * from './identity';
 export * from './ticketKind';
 export * from './ticketRequired';
 export * from './photoRules';
+export * from './avatars';
 export * from './appraisers';
 export * from './appraiserMessage';
 export * from './appraisersDb';

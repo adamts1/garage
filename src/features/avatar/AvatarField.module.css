@@ -1,0 +1,50 @@
+/* The photo field of a form: the chip, and the buttons beside it. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted-d);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The chip is a button too: a click on the face opens the picker. */
+.chip {
+  all: unset;
+  display: inline-grid;
+  border-radius: 50%;
+  flex: none;
+}
+.chip:not(:disabled) {
+  cursor: pointer;
+}
+.chip:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+}
+
+/* The file input is in the page for the browser and the tests, but out of sight.
+   The buttons open it. */
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}

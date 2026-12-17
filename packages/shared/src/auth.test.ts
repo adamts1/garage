@@ -32,7 +32,7 @@ const session = { user: { id: 'u1' } } as unknown as Session;
 const worker = (over: Partial<Worker> = {}): Worker =>
   ({
     id: 'w1', code: 'dk', name: 'דני כהן', initials: 'דכ', color: '#3e5c76',
-    position: 1, active: true, userId: 'u1', ...over,
+    position: 1, active: true, userId: 'u1', avatarPath: null, avatarUpdatedAt: null, ...over,
   }) as Worker;
 
 describe('resolveAuth', () => {
@@ -136,11 +136,14 @@ describe('signedInAs', () => {
 
   it('prefers the staff row for the signed-in account', async () => {
     await resolveAuth(withEmail);
-    expect(signedInAs([worker({ userId: 'u2', name: 'מישהו אחר' }), worker()])).toEqual({
+    const mine = worker();
+    expect(signedInAs([worker({ userId: 'u2', name: 'מישהו אחר' }), mine])).toEqual({
       name: 'דני כהן',
       initials: 'דכ',
       color: '#3e5c76',
       email: 'dani@garage.co.il',
+      /* The row itself goes along: the photo lives on it, and the sidebar uploads to it. */
+      worker: mine,
     });
   });
 

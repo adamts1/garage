@@ -2,6 +2,8 @@ import { garageModules, garageName, isGarageAdmin, signedInAs, type Worker } fro
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
+import { Avatar } from '../components/Avatar';
+import { useAvatarUpload } from '../features/avatar/useAvatarUpload';
 import {
   IconAppraiser, IconBoard, IconBox, IconCalendar, IconCar, IconCard, IconClock, IconCustomers, IconDoc, IconParts,
   IconPin, IconReports, IconSignOut, IconToolbox, IconWrench,
@@ -87,6 +89,16 @@ export default function Sidebar({
      Dani?" had no answer short of signing out to find out. */
   const me = signedInAs(workers);
 
+  /* A click on your own face changes it. Only when a worker row claims the
+     account: the photo lives on that row. */
+  const avatarUpload = useAvatarUpload();
+  const myWorker = me?.worker ?? null;
+  const changeMyAvatar = (): void => {
+    if (myWorker) {
+      void avatarUpload.pick(myWorker);
+    }
+  };
+
   return (
     <aside
       className={`sidebar${expanded ? '' : ' is-rail'}${hovered && !pinned ? ' is-floating' : ''}`}
@@ -139,15 +151,24 @@ export default function Sidebar({
             <div className="who">
               {me && (
                 <>
-                  <span
-                    className="who-avatar"
-                    /* Their own colour off the staff palette, so the initials here
-                       match the chip this person leaves on every ticket. */
-                    style={me.color ? { background: me.color } : undefined}
-                    aria-hidden
+                  {/* Their own colour off the staff palette, so the initials here
+                      match the chip this person leaves on every ticket. */}
+                  <button
+                    type="button"
+                    className="who-avatar-button"
+                    onClick={changeMyAvatar}
+                    disabled={!myWorker || avatarUpload.busy}
+                    title={myWorker ? t('workers.avatar.mineHint') : undefined}
+                    aria-label={t('workers.avatar.mine')}
                   >
-                    {me.initials}
-                  </span>
+                    <Avatar
+                      className="who-avatar"
+                      initials={me.initials}
+                      color={me.color ?? '#3e5c76'}
+                      avatarPath={myWorker?.avatarPath}
+                      size={36}
+                    />
+                  </button>
                   <span className="who-text">
                     <span className="who-name">{me.name}</span>
                     {/* The name can be a nickname two people answer to; the address
@@ -173,13 +194,22 @@ export default function Sidebar({
             {/* The rail has room for two letters and a tooltip, which is enough
                 to answer "who am I" without pinning the sidebar open. */}
             {me && (
-              <span
-                className="who-avatar"
-                style={me.color ? { background: me.color } : undefined}
+              <button
+                type="button"
+                className="who-avatar-button"
+                onClick={changeMyAvatar}
+                disabled={!myWorker || avatarUpload.busy}
                 title={t('nav.signedInAs', { name: me.name })}
+                aria-label={t('workers.avatar.mine')}
               >
-                {me.initials}
-              </span>
+                <Avatar
+                  className="who-avatar"
+                  initials={me.initials}
+                  color={me.color ?? '#3e5c76'}
+                  avatarPath={myWorker?.avatarPath}
+                  size={36}
+                />
+              </button>
             )}
             <div className="status-dot" title={t('nav.activeTickets', { count: activeCount })} />
             <button

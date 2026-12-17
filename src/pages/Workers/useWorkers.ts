@@ -1,6 +1,6 @@
 import {
   createStaff, getCurrentUserId, listStaff, setStaffRole, subscribeToTable, suggestInitials,
-  updateWorker, type GarageRole, type Staff,
+  updateWorker, type GarageRole, type Staff, type Worker,
 } from '@garage/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { showError, showErrorKey, showSuccess, useAppDispatch } from '../../store';
@@ -62,15 +62,19 @@ export function useWorkers() {
     return subscribeToTable('garage_workers', load);
   }, [load]);
 
+  /**
+   * Returns the new worker row, so the form can attach the photo to it.
+   * Null when nothing was created.
+   */
   const create = useCallback(
-    async (draft: StaffDraft) => {
+    async (draft: StaffDraft): Promise<Worker | null> => {
       const name = draft.name.trim();
       const email = draft.email.trim().toLowerCase();
-      if (!name || !email || draft.password.length < 8) return false;
+      if (!name || !email || draft.password.length < 8) return null;
 
       setBusy(true);
       try {
-        await createStaff({
+        const worker: Worker = await createStaff({
           ...draft,
           name,
           email,
@@ -80,13 +84,13 @@ export function useWorkers() {
         });
         dispatch(showSuccess('workers.created'));
         load();
-        return true;
+        return worker;
       } catch (e) {
         // The function speaks in sentences — "that email already has an
         // account" — so this passes the message through rather than translating
         // a Postgres error the way the old code had to.
         dispatch(showError(e));
-        return false;
+        return null;
       } finally {
         setBusy(false);
       }

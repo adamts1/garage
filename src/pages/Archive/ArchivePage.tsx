@@ -5,6 +5,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Filter, FilterBar } from '../../components/FilterBar';
 import { Pill } from '../../components/Pill';
@@ -195,9 +196,14 @@ export default function ArchivePage({ tickets, workerChips, onOpenTicket }: Arch
       render: (ticket) => {
         const chip = workerChip(workerChips, ticket.who);
         return (
-          <span className={styles.avatar} style={{ background: chip.bg }}>
-            {chip.ini}
-          </span>
+          <Avatar
+            className={styles.avatar}
+            initials={chip.ini}
+            color={chip.bg}
+            avatarPath={chip.avatarPath}
+            size={30}
+            title={chip.n}
+          />
         );
       },
     },

@@ -93,8 +93,11 @@
   font-weight: 700;
 }
 
+/* The name, the initials and the photo field of the row under edit. */
 .editRow {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 .initialsCell {

@@ -125,18 +125,27 @@ export const getCurrentUserEmail = (): string | null => currentUserEmail;
  *
  * Null only before a session resolves, which is before any screen that shows
  * this has mounted. */
-export const signedInAs = (
-  workers: readonly Worker[],
-): { name: string; initials: string; color: string | null; email: string | null } | null => {
+export interface SignedInPerson {
+  name: string;
+  initials: string;
+  color: string | null;
+  email: string | null;
+  /** The worker row of this account, when one claims it. The photo lives on it. */
+  worker: Worker | null;
+}
+
+export const signedInAs = (workers: readonly Worker[]): SignedInPerson | null => {
   const email = currentUserEmail;
   const mine = currentUserId ? workers.find((w) => w.userId === currentUserId) : undefined;
-  if (mine) return { name: mine.name, initials: mine.initials, color: mine.color, email };
+  if (mine) {
+    return { name: mine.name, initials: mine.initials, color: mine.color, email, worker: mine };
+  }
   if (!email) return null;
   // No worker row yet — the trigger writes one on the next membership, but a
   // session can outrun it. The local part of the address is a better label than
   // the whole thing in a narrow rail.
   const handle = email.split('@')[0] ?? email;
-  return { name: handle, initials: handle.slice(0, 2).toUpperCase(), color: null, email };
+  return { name: handle, initials: handle.slice(0, 2).toUpperCase(), color: null, email, worker: null };
 };
 
 /** Whether the signed-in user may change what a customer is charged.
