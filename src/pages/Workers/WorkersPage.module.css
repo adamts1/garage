@@ -19,16 +19,6 @@
   letter-spacing: 0.3px;
 }
 
-/* The chip is a button: a click sets the photo. Bare, so it looks as it did. */
-.avatarButton {
-  all: unset;
-  display: inline-grid;
-  border-radius: 50%;
-  flex: none;
-}
-.avatarButton:not(:disabled) { cursor: pointer; }
-.avatarButton:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
-
 .code {
   color: var(--ink);
   font-size: 14px;
@@ -103,8 +93,11 @@
   font-weight: 700;
 }
 
+/* The name, the initials and the photo field of the row under edit. */
 .editRow {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 .initialsCell {

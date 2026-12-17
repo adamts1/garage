@@ -1,22 +1,28 @@
 /**
- * This file holds the photo writes of a worker on the web: pick a file, make
- * the square, upload it, and take a photo away. The staff screen uses it for
- * each worker, the sidebar for the signed-in person.
+ * This file holds the photo writes of a worker on the web: make the square,
+ * upload it, and take a photo away. The staff screen applies the choice of a
+ * form when the row is saved. The sidebar picks a file for the signed-in
+ * person and uploads it at once.
  */
 
 import {
   errorMessage, getCurrentGarage, removeWorkerAvatar, uploadWorkerAvatar, type AvatarFile, type Worker,
 } from '@garage/shared';
 import { useCallback, useState } from 'react';
-import { showError, showErrorKey, showSuccess, useAppDispatch, useConfirm } from '../../store';
+import { showError, showErrorKey, showSuccess, useAppDispatch } from '../../store';
 import { UnreadablePhotoError } from '../ticketPhotos/compressPhoto';
+import { PhotoChange, type PhotoDraft } from './photoDraft';
 import { resizeAvatar } from './resizeAvatar';
 
 export interface AvatarUpload {
   /** Opens the file picker. Resolves when the photo is up, or when the person cancels. */
   pick: (worker: Pick<Worker, 'id' | 'name'>) => Promise<void>;
-  /** Asks first. Resolves true when the photo is gone. */
-  remove: (worker: Pick<Worker, 'id' | 'name'>) => Promise<boolean>;
+  /**
+   * Writes the choice of a form: a new file goes up, a removal takes the
+   * photo away, Keep does nothing. Resolves true when the row matches the
+   * choice. The caller shows its own success message for the whole save.
+   */
+  apply: (worker: Pick<Worker, 'id'>, draft: PhotoDraft) => Promise<boolean>;
   busy: boolean;
 }
 
@@ -41,10 +47,34 @@ function pickImageFile(): Promise<File | null> {
   });
 }
 
+/** The photo write of a choice. Keep is not a write, so it is not here. */
+async function writeChoice(worker: Pick<Worker, 'id'>, garageId: string, draft: PhotoDraft): Promise<void> {
+  if (draft.change === PhotoChange.Replace && draft.file) {
+    const square: AvatarFile = await resizeAvatar(draft.file);
+    await uploadWorkerAvatar(worker, garageId, square);
+    return;
+  }
+
+  if (draft.change === PhotoChange.Remove) {
+    await removeWorkerAvatar(worker, garageId);
+  }
+}
+
 export function useAvatarUpload(): AvatarUpload {
   const dispatch = useAppDispatch();
-  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+
+  const reportError = useCallback(
+    (error: unknown): void => {
+      if (error instanceof UnreadablePhotoError) {
+        dispatch(showErrorKey('workers.avatar.unreadable'));
+        return;
+      }
+
+      dispatch(showError(new Error(errorMessage(error))));
+    },
+    [dispatch],
+  );
 
   const pick = useCallback(
     async (worker: Pick<Worker, 'id' | 'name'>): Promise<void> => {
@@ -64,48 +94,39 @@ export function useAvatarUpload(): AvatarUpload {
         await uploadWorkerAvatar(worker, garageId, square);
         dispatch(showSuccess('workers.avatar.uploaded'));
       } catch (error) {
-        if (error instanceof UnreadablePhotoError) {
-          dispatch(showErrorKey('workers.avatar.unreadable'));
-        } else {
-          dispatch(showError(new Error(errorMessage(error))));
-        }
+        reportError(error);
       } finally {
         setBusy(false);
       }
     },
-    [busy, dispatch],
+    [busy, dispatch, reportError],
   );
 
-  const remove = useCallback(
-    async (worker: Pick<Worker, 'id' | 'name'>): Promise<boolean> => {
+  const apply = useCallback(
+    async (worker: Pick<Worker, 'id'>, draft: PhotoDraft): Promise<boolean> => {
+      if (draft.change === PhotoChange.Keep) {
+        return true;
+      }
+
       const garageId: string | undefined = getCurrentGarage()?.id;
       if (!garageId) {
         return false;
       }
 
-      const isConfirmed: boolean = await confirm({
-        bodyKey: 'workers.avatar.removeConfirm',
-        values: { name: worker.name },
-        danger: true,
-      });
-      if (!isConfirmed) {
-        return false;
-      }
-
       setBusy(true);
       try {
-        await removeWorkerAvatar(worker, garageId);
-        dispatch(showSuccess('workers.avatar.removed'));
+        await writeChoice(worker, garageId, draft);
         return true;
       } catch (error) {
-        dispatch(showError(new Error(errorMessage(error))));
+        reportError(error);
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [confirm, dispatch],
+    [reportError],
   );
 
-  return { pick, remove, busy };
+  return { pick, apply, busy };
+
 }

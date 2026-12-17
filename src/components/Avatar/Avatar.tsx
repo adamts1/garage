@@ -17,6 +17,8 @@ export interface AvatarProps {
   color: string;
   /** The object path of the photo. Null or undefined shows the initials. */
   avatarPath?: string | null;
+  /** A local link shown in place of the stored photo: a picture chosen in a form, not saved yet. */
+  previewUrl?: string | null;
   /** The diameter in pixels. Default 28. */
   size?: number;
   className?: string;
@@ -26,9 +28,10 @@ export interface AvatarProps {
 }
 
 export default function Avatar({
-  initials, color, avatarPath, size = 28, className, title, label,
+  initials, color, avatarPath, previewUrl, size = 28, className, title, label,
 }: AvatarProps) {
-  const url: string | null = useAvatarUrl(avatarPath ?? null);
+  const storedUrl: string | null = useAvatarUrl(avatarPath ?? null);
+  const url: string | null = previewUrl ?? storedUrl;
   const classes: string = [styles.avatar, className].filter(Boolean).join(' ');
   const dimensions = { width: size, height: size, fontSize: Math.round(size * 0.46) };
 
