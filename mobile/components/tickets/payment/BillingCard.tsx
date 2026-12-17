@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { money, signedTotal, type BillDocType, type Invoice, type Ticket, type TicketDocRow } from '@garage/shared';
 import { C, s } from '../../../lib/theme';
 import { Button } from '../../ui';
-import { PaymentOffer, type TicketPayment } from './useTicketPayment';
+import { PaymentOffer, unclaimedNames, type TicketPayment } from './useTicketPayment';
 
 export function BillingCard({
   payment,
@@ -24,20 +24,17 @@ export function BillingCard({
   onIssue: (docType: BillDocType) => void;
 }) {
   const { t } = useTranslation();
-  const { offer, invoice, documents, owed, pending, hasInvoicing } = payment;
-  const isOffered: boolean = offer === PaymentOffer.Offered;
+  const { offer, invoice, documents, owed, pending, unclaimed } = payment;
+  /** A card that the web charged with no document: the web finishes it, and the phone offers nothing until then. */
+  const isOffered: boolean = offer === PaymentOffer.Offered && unclaimed.length === 0;
   const isSettled: boolean = ticket.paid === true;
   const isClosed: boolean = ticket.st === 'done' || ticket.st === 'paid';
   /** A bill that a full credit cancelled: the ticket is closed for good, and nothing is charged. */
   const isCredited: boolean = invoice !== null && invoice.status === 'cancelled';
   const hasDocuments: boolean = documents.primary !== null;
 
-  /** A garage with a provider takes its money on the web. Its phone shows the documents only, when there are any. */
-  if (offer === PaymentOffer.CardOnline && !hasDocuments) {
-    return null;
-  }
-
-  if (offer === PaymentOffer.Unknown && !hasDocuments) {
+  /** A garage without documents has nothing here. The settings that are not read yet show nothing either. */
+  if (offer !== PaymentOffer.Offered && !hasDocuments) {
     return null;
   }
 
@@ -80,7 +77,16 @@ export function BillingCard({
         <Text style={s.dim}>{stateLabel()}</Text>
       </View>
 
-      {offer === PaymentOffer.SettingsFailed && <Text style={[s.dim, { color: C.danger }]}>{t('payment.settingsFailed')}</Text>}
+      {unclaimed.length > 0 && (
+        <View style={{ backgroundColor: C.warnBg, borderRadius: 10, padding: 10 }}>
+          <Text style={[s.body, { color: C.warnText }]}>
+            {t('payment.unclaimed.body', {
+              amount: money(unclaimed.reduce((sum, charge) => sum + charge.amount, 0)),
+              card: unclaimedNames(unclaimed),
+            })}
+          </Text>
+        </View>
+      )}
 
       {pending.length > 0 && (
         <View style={{ backgroundColor: C.warnBg, borderRadius: 10, padding: 10 }}>
@@ -110,10 +116,10 @@ export function BillingCard({
         </View>
       )}
 
-      {!invoice && isOffered && hasInvoicing && isSettled && (
+      {!invoice && isOffered && isSettled && (
         <Button label={t('payment.issue.receipt')} onPress={() => onIssue('invoice_receipt')} variant="outline" />
       )}
-      {!invoice && isOffered && hasInvoicing && !isSettled && isClosed && (
+      {!invoice && isOffered && !isSettled && isClosed && (
         <Button label={t('payment.issue.taxInvoice')} onPress={() => onIssue('tax_invoice')} variant="outline" />
       )}
     </View>

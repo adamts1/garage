@@ -87,7 +87,7 @@ export default function TicketEditor({
   const workers = useGarageWorkers();
   /**
    * The money of the ticket: the documents, and the acts that take money or
-   * issue a document. Offered only at a garage without a clearing provider.
+   * issue a document. Offered only at a garage that issues documents, and never for a card.
    */
   const payment = useTicketPayment(ticket);
 
