@@ -431,6 +431,14 @@ function isFromOtherAccount(bill: { provider_account?: unknown }, account: strin
   return typeof billAccount === 'string' && billAccount !== '' && billAccount !== account;
 }
 
+/**
+ * Gives the external client id of a customer for the provider, or null.
+ * The id is the id of the customer in our database.
+ */
+function clientRefOf(customerId: unknown): string | null {
+  return typeof customerId === 'string' && customerId !== '' ? customerId : null;
+}
+
 /** The refusal for a bill of a different provider account. */
 function otherAccountRefusal(bill: { provider_account?: unknown }): Response {
   return json({
@@ -604,6 +612,10 @@ Deno.serve(async (req) => {
       if (!('provider_account' in cfg)) {
         throw new Error('the database has no provider_account column; apply migration 20261218090000 before this function runs');
       }
+      const { error: columnError } = await admin.from('invoices').select('provider_account, provider_client_ref').limit(1);
+      if (columnError) {
+        throw new Error(`the invoices table is older than this function (${columnError.message}); apply migrations 20261218090000 and 20261218100000 first`);
+      }
       const credentials: ProviderCredentials = sec.credentials as ProviderCredentials;
       return {
         provider: cfg.provider,
@@ -623,7 +635,7 @@ Deno.serve(async (req) => {
       // Caller's JWT -> RLS guarantees this is their garage's ticket, or nothing.
       const { data: ticket, error: tErr } = await userClient
         .from('tickets')
-        .select('id, garage_id, key, customer_name, id_number, address, phone, pay_method, reference, plate, car, km, created_at, closed_at, final_price, works(name, labor, labor_discount, labor_vat_discount, work_items(name, qty, price, discount, vat_discount))')
+        .select('id, garage_id, key, customer_id, customer_name, id_number, address, phone, pay_method, reference, plate, car, km, created_at, closed_at, final_price, works(name, labor, labor_discount, labor_vat_discount, work_items(name, qty, price, discount, vat_discount))')
         .eq('id', ticketId)
         .maybeSingle();
       if (tErr) return json({ error: tErr.message }, 400);
@@ -745,10 +757,21 @@ Deno.serve(async (req) => {
         if (absorbing) absorbing.amount = round2(absorbing.amount + diff);
       }
 
+      /**
+       * A ticket with no customer has no id to send.
+       * The provider then finds the client by the tax id or by the name, as before.
+       */
+      const clientRef: string | null = clientRefOf(ticket.customer_id);
+
       const doc = await provide(() => adapter.issue({
         credentials,
         docType,
-        customer: { name: ticket.customer_name || 'לקוח', idNo: ticket.id_number || undefined, address: ticket.address || undefined },
+        customer: {
+          name: ticket.customer_name || 'לקוח',
+          idNo: ticket.id_number || undefined,
+          address: ticket.address || undefined,
+          ref: clientRef ?? undefined,
+        },
         items,
         /* A tax invoice records no payment, so it carries none — not the pay
            method sitting on the ticket, which describes how it WILL be paid. */
@@ -766,6 +789,7 @@ Deno.serve(async (req) => {
         doc_type: docType,
         provider,
         provider_account: account,
+        provider_client_ref: clientRef,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,
@@ -1113,7 +1137,15 @@ Deno.serve(async (req) => {
 
       const doc = await provide(() => adapter.collect({
         credentials,
-        customer: { name: inv.customer_name || 'לקוח', idNo: inv.customer_id_number || undefined },
+        /**
+         * The external id of the bill, and not the customer of the ticket.
+         * The receipt or the credit note must go to the client that has the bill.
+         */
+        customer: {
+          name: inv.customer_name || 'לקוח',
+          idNo: inv.customer_id_number || undefined,
+          ref: clientRefOf(inv.provider_client_ref) ?? undefined,
+        },
         payMethod,
         payments: payments ?? undefined,
         amount: requested,
@@ -1130,6 +1162,7 @@ Deno.serve(async (req) => {
         pays_invoice_id: inv.id,
         provider,
         provider_account: account,
+        provider_client_ref: clientRefOf(inv.provider_client_ref),
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,
@@ -1455,7 +1488,15 @@ Deno.serve(async (req) => {
       const refundInfo = refund ? await refundDetails(refund) : null;
       const doc = await provide(() => adapter.cancel({
         credentials,
-        customer: { name: inv.customer_name || 'לקוח', idNo: inv.customer_id_number || undefined },
+        /**
+         * The external id of the bill, and not the customer of the ticket.
+         * The receipt or the credit note must go to the client that has the bill.
+         */
+        customer: {
+          name: inv.customer_name || 'לקוח',
+          idNo: inv.customer_id_number || undefined,
+          ref: clientRefOf(inv.provider_client_ref) ?? undefined,
+        },
         items,
         reason,
         basedOnDocnum: inv.provider_docnum,
@@ -1473,6 +1514,7 @@ Deno.serve(async (req) => {
         refund_parts: refundParts,
         provider: inv.provider,
         provider_account: account,
+        provider_client_ref: clientRefOf(inv.provider_client_ref),
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,

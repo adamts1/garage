@@ -144,6 +144,21 @@ async function askAccount(token: string): Promise<string> {
   }
 }
 
+/**
+ * The client fields of a document that tell iCount which client it is for.
+ * iCount looks for the client in this order: custom_client_id, vat_id, email,
+ * client_name. With a custom_client_id that it does not know, iCount makes a
+ * new client and does not look for the name (tested on 2026-12-18).
+ * Thus two customers with the same name stay two clients.
+ */
+function clientRef(customer: { ref?: string }): { custom_client_id?: string } {
+  if (!customer.ref) {
+    return {};
+  }
+
+  return { custom_client_id: customer.ref };
+}
+
 /* iCount's names for the four documents. invrec and refund were verified against
    a live account on 2026-07-27; invoice and receipt are iCount's documented
    codes for חשבונית מס and קבלה and have NOT been exercised against a real
@@ -381,6 +396,7 @@ export const icountAdapter: InvoiceProvider = {
       ...(note ? { [NOTE_FIELD]: note } : {}),
       ...(sendVatId && vatId ? { vat_id: vatId } : {}),
       doctype,
+      ...clientRef(input.customer),
       client_name: input.customer.name,
       client_idno: input.customer.idNo || undefined,
       client_address: input.customer.address || undefined,
@@ -432,6 +448,7 @@ export const icountAdapter: InvoiceProvider = {
     const create = (note: string | undefined, apps: boolean) => call(c, 'doc/create', {
       ...(note ? { [NOTE_FIELD]: note } : {}),
       doctype: DOCTYPE.receipt,
+      ...clientRef(input.customer),
       client_name: input.customer.name,
       client_idno: input.customer.idNo || undefined,
       lang: 'he',
@@ -460,6 +477,7 @@ export const icountAdapter: InvoiceProvider = {
     const create = (note?: string) => call(c, 'doc/create', {
       ...(note ? { [NOTE_FIELD]: note } : {}),
       doctype: DOCTYPE.credit_note,
+      ...clientRef(input.customer),
       client_name: input.customer.name,
       client_idno: input.customer.idNo || undefined,
       lang: 'he',

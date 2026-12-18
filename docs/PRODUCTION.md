@@ -731,6 +731,28 @@ apps and both go dark. So schema first, then auth, then the flip.
 >   Take the old cid from the console (column "חשבון iCount") before you connect
 >   the new account.
 
+> **Which client a document goes to at the provider**
+> (`20261218100000_invoice_provider_client_ref.sql`). iCount looks for the client
+> in this order: `client_id`, `custom_client_id`, `vat_id`, `email`,
+> `client_name`. Until 2026-12-18 we sent only the name and the tax id, so two
+> customers with the same name were one iCount client. Each bill of a ticket
+> now sends `custom_client_id` = `customers.id`, and the row keeps it in
+> `invoices.provider_client_ref`. A receipt and a credit note send the value of
+> their bill.
+>
+> Tested on the iCount test account (price quotes, 2026-12-18):
+> - An external id that iCount does not know makes a **new** client. iCount
+>   does not look for the name or the tax id then, and does not refuse a second
+>   client with the same tax id.
+> - An external id that iCount knows goes to that client, also with a different
+>   name on the document. The name on the client card does not change.
+> - Thus the first document of each customer after this change makes a new
+>   iCount client. A client that iCount had by name stays, with its old
+>   documents. To keep one card, set `custom_client_id` on the old client in
+>   iCount (`client/update`) before the first new document.
+> - Counter sales send no external id yet: the screen has no customer id.
+> - Deploy order: the migration first, then `issue-invoice`.
+
 ### Phase 4c — Supplier expenses ✅ *(built)*
 The "money out" counterpart to 4a. Unlike an invoice (a legal document the garage *issues*), a supplier expense is a document the supplier issued and the garage merely *records* — so these are the garage's own bookkeeping entries: full CRUD, no provider-owned number, no immutability.
 - [x] `suppliers` + `supplier_expenses` tables — tenant-scoped like every other table (`current_garage_id()` default + `tenant_isolation` policy). `20260728000000_suppliers_and_expenses.sql`
