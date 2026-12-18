@@ -65,8 +65,14 @@ export interface InvoicingState {
   active: boolean;
   docType: InvoiceDocType;
   vatRate: number;
-  /** Credentials are stored. The credentials themselves are never read. */
+  /** Credentials are stored. The token is never read. */
   credentials: boolean;
+  /**
+   * The company id of the garage at the provider: the iCount cid.
+   * It names the account and opens nothing by itself, so the console shows it.
+   * The value is null when no credentials are stored or they have no cid.
+   */
+  companyId: string | null;
   updatedAt: string;
 }
 

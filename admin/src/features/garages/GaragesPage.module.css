@@ -209,3 +209,9 @@
   color: var(--muted);
   font-size: 14px;
 }
+
+/* The iCount company id: digits that someone reads aloud or copies, so they keep one width. */
+.companyId {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}

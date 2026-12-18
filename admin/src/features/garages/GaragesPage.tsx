@@ -134,6 +134,19 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
         ? <InvoicingSwitch env={envId} garage={g} onChanged={load.reload} showLabel />
         : <ServicePill status={invoicingStatus(g)} />),
     },
+    {
+      key: 'icountCompany',
+      header: 'console.invoicing.companyIdColumn',
+      sortValue: (g) => g.invoicing?.companyId ?? '',
+      render: (g) => {
+        const companyId: string | null = g.invoicing?.companyId ?? null;
+        if (companyId === null) {
+          return <span className={styles.muted}>—</span>;
+        }
+
+        return <span dir="ltr" className={styles.companyId}>{companyId}</span>;
+      },
+    },
     { key: 'payments', header: 'console.services.payments', render: (g) => <ServicePill status={paymentsStatus(g)} /> },
     { key: 'bookkeeping', header: 'console.services.bookkeeping', render: (g) => <ServicePill status={bookkeepingStatus(g)} /> },
     { key: 'open', header: '', render: () => <span className={styles.chevron} aria-hidden="true">‹</span> },

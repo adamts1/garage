@@ -12,7 +12,7 @@ const garage = (over: Partial<GarageOverview> = {}): GarageOverview => ({
   ...over,
 });
 
-const invoicing = { provider: 'icount', active: true, docType: 'invoice_receipt' as const, vatRate: 0.18, credentials: true, updatedAt: '' };
+const invoicing = { provider: 'icount', active: true, docType: 'invoice_receipt' as const, vatRate: 0.18, credentials: true, companyId: '254781', updatedAt: '' };
 const payments = {
   provider: 'pelecard', active: true, shopNo: null, maxInstallments: 12, installmentsMin: 0,
   credentials: true, authFailedAt: null, authError: null, updatedAt: '',
@@ -97,6 +97,12 @@ describe('lastActivity and matchesQuery', () => {
     const later = { ...admin, email: 'b@x.co', lastSignIn: '2026-11-24T08:00:00Z' };
     expect(lastActivity(garage({ members: [admin, later, { ...admin, lastSignIn: null }] }))).toBe(later.lastSignIn);
     expect(lastActivity(garage())).toBeNull();
+  });
+  it('finds by the iCount company id', () => {
+    const g = garage({ invoicing });
+    expect(matchesQuery(g, '2547')).toBe(true);
+    expect(matchesQuery(g, '9999')).toBe(false);
+    expect(matchesQuery(garage(), '2547')).toBe(false);
   });
   it('finds by name, email or id prefix', () => {
     const g = garage({ id: 'abc-123', name: 'מוסך אלון', members: [admin] });

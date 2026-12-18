@@ -85,12 +85,13 @@ export function lastActivity(g: GarageOverview): string | null {
   return latest;
 }
 
-/** Search across what someone would type: name, any user's email, the id. */
+/** Search across what someone would type: name, any user's email, the id, the iCount company id. */
 export function matchesQuery(g: GarageOverview, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return g.name.toLowerCase().includes(q)
     || g.id.startsWith(q)
     || g.members.some((m) => m.email.toLowerCase().includes(q))
-    || (g.letterhead.taxId ?? '').includes(q);
+    || (g.letterhead.taxId ?? '').includes(q)
+    || (g.invoicing?.companyId ?? '').toLowerCase().includes(q);
 }

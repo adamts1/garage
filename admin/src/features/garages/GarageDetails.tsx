@@ -86,6 +86,10 @@ export function GarageDetails({ garage: g, env, onChanged, onDeleted, onClose }:
               items={[
                 { label: 'console.invoicing.provider', value: providerName(g.invoicing.provider) },
                 { label: 'console.invoicing.credentials', value: t(g.invoicing.credentials ? 'console.invoicing.stored' : 'console.invoicing.missing') },
+                {
+                  label: 'console.invoicing.companyId',
+                  value: <span dir="ltr">{g.invoicing.companyId ?? t('console.common.unknown')}</span>,
+                },
                 { label: 'console.invoicing.docType', value: t(`console.docTypes.${g.invoicing.docType}`) },
                 { label: 'console.invoicing.vat', value: `${Math.round(g.invoicing.vatRate * 1000) / 10}%` },
                 { label: 'console.common.updated', value: formatDate(g.invoicing.updatedAt) },

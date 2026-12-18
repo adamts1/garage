@@ -115,6 +115,8 @@
       "provider": "ספק",
       "active": "פעיל",
       "credentials": "פרטי התחברות",
+      "companyId": "מזהה חברה (cid)",
+      "companyIdColumn": "מזהה iCount",
       "stored": "שמורים",
       "missing": "חסרים",
       "docType": "סוג מסמך",
