@@ -209,3 +209,9 @@
   color: var(--muted);
   font-size: 14px;
 }
+
+/* The account name at iCount: one click selects all of it, for a copy. */
+.accountId {
+  font-weight: 600;
+  user-select: all;
+}

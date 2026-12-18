@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { EnvironmentInfo, GarageOverview, Letterhead } from '../../api/types';
+import type { EnvironmentInfo, GarageOverview, IcountAccount, Letterhead } from '../../api/types';
 import { CopyValue, EnvName, KeyValue, Modal, Pill } from '../../components';
 import { formatDate } from '../../lib/format';
 import { DeleteGarage } from './DeleteGarage';
@@ -37,8 +37,29 @@ function Card({ title, status, children }: { title: string; status?: ReactNode; 
 }
 
 /** Everything known about one garage, in a side drawer. */
-export function GarageDetails({ garage: g, env, onChanged, onDeleted, onClose }: {
+/** The account line of the invoicing card: what iCount says, or why it says nothing. */
+function accountText(account: IcountAccount | undefined, isLoading: boolean, translate: (key: string) => string): ReactNode {
+  if (!account) {
+    return isLoading ? translate('console.invoicing.accountLoading') : '—';
+  }
+
+  if (account.error !== null) {
+    return `${translate('console.invoicing.accountFailed')}: ${account.error}`;
+  }
+
+  return (
+    <span>
+      <span dir="ltr">{account.cid ?? '—'}</span>
+      {account.businessName && ` · ${account.businessName}`}
+    </span>
+  );
+}
+
+export function GarageDetails({ garage: g, icountAccount, isIcountLoading = false, env, onChanged, onDeleted, onClose }: {
   garage: GarageOverview;
+  /** The account that iCount gives for the stored token. */
+  icountAccount?: IcountAccount;
+  isIcountLoading?: boolean;
   env: EnvironmentInfo;
   onChanged: () => void;
   /** The garage is gone: the page loads the list again and closes the drawer. */
@@ -86,6 +107,14 @@ export function GarageDetails({ garage: g, env, onChanged, onDeleted, onClose }:
               items={[
                 { label: 'console.invoicing.provider', value: providerName(g.invoicing.provider) },
                 { label: 'console.invoicing.credentials', value: t(g.invoicing.credentials ? 'console.invoicing.stored' : 'console.invoicing.missing') },
+                ...(g.invoicing.credentials && g.invoicing.provider === 'icount'
+                  ? [
+                    { label: 'console.invoicing.account', value: accountText(icountAccount, isIcountLoading, t) },
+                    ...(icountAccount?.vatId
+                      ? [{ label: 'console.invoicing.accountVatId', value: <span dir="ltr">{icountAccount.vatId}</span> }]
+                      : []),
+                  ]
+                  : []),
                 { label: 'console.invoicing.docType', value: t(`console.docTypes.${g.invoicing.docType}`) },
                 { label: 'console.invoicing.vat', value: `${Math.round(g.invoicing.vatRate * 1000) / 10}%` },
                 { label: 'console.common.updated', value: formatDate(g.invoicing.updatedAt) },

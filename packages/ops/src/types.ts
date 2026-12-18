@@ -70,6 +70,27 @@ export interface InvoicingState {
   updatedAt: string;
 }
 
+/**
+ * The iCount account of one garage, as iCount itself names it for the stored token.
+ * The stored credentials hold a cid too, but iCount does not check it: a typing
+ * error there still issues documents. Thus the console asks iCount and does not
+ * read that field.
+ */
+export interface IcountAccount {
+  garageId: string;
+  /** The company identifier that iCount gives back: the name of the account at login. */
+  cid: string | null;
+  businessName: string | null;
+  vatId: string | null;
+  /** The reason when iCount did not answer, for example an expired token. Null on success. */
+  error: string | null;
+}
+
+export interface IcountAccountsReport {
+  env: EnvId;
+  accounts: IcountAccount[];
+}
+
 export interface BookkeepingState {
   /** undefined: the column does not exist in this environment yet. */
   software: BookkeepingSoftware | null | undefined;
