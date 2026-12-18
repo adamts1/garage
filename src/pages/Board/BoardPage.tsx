@@ -262,14 +262,22 @@ export default function BoardPage({
   return (
     <div className={styles.jb}>
       <div className={styles.bar}>
-        <div className={styles.avatarStack}>
+        {/**
+          * The avatars stand side by side and do not overlap. A text chip clears the filter.
+          * When a filter is on, the other avatars are pale, so the chosen worker is clear.
+          */}
+        <div
+          className={`${styles.workerFilter}${who ? ` ${styles.isFiltered}` : ''}`}
+          role="group"
+          aria-label={t('board.fields.worker')}
+        >
           <button
             type="button"
-            className={`${styles.avatar} ${styles.all}${who ? '' : ` ${styles.on}`}`}
+            className={`${styles.allChip}${who ? '' : ` ${styles.on}`}`}
+            aria-pressed={!who}
             onClick={() => setWho(null)}
-            title={t('board.allWorkers')}
           >
-            👥
+            {t('board.allWorkers')}
           </button>
           {/* Active workers only. A retired mechanic still shows on their old
               tickets, but filtering by one is noise on a live board. */}
@@ -279,14 +287,15 @@ export default function BoardPage({
               type="button"
               className={`${styles.avatarButton}${who === w.code ? ` ${styles.on}` : ''}`}
               title={w.name}
+              aria-label={w.name}
+              aria-pressed={who === w.code}
               onClick={() => setWho(who === w.code ? null : w.code)}
             >
               <Avatar
-                className={styles.avatar}
                 initials={w.initials}
                 color={w.color}
                 avatarPath={w.avatarPath}
-                size={30}
+                size={32}
               />
             </button>
           ))}
