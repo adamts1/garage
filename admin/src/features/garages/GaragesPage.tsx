@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EnvId, EnvironmentInfo, GarageOverview, GaragesReport } from '../../api/types';
+import type {
+  EnvId, EnvironmentInfo, GarageOverview, GaragesReport, IcountAccount, IcountAccountsReport,
+} from '../../api/types';
 import {
   Button, EnvPicker, LoadState, Note, Pill, SearchInput, StatCard, StatRow, Table, type Column,
 } from '../../components';
@@ -14,7 +16,7 @@ import { InvoicingSwitch } from './InvoicingSwitch';
 import { ModulePills } from './ModulesControl';
 import { ServicePill } from './ServicePill';
 import {
-  bookkeepingStatus, garageIssues, invoicingStatus, isAutomatedTestGarage, lastActivity, matchesQuery, paymentsStatus,
+  accountMatchesQuery, bookkeepingStatus, garageIssues, invoicingStatus, isAutomatedTestGarage, lastActivity, matchesQuery, paymentsStatus,
 } from './serviceStatus';
 
 const ENV_KEY = 'admin-console:garages-env';
@@ -34,6 +36,34 @@ function useGarageLoads(): Record<EnvId, Load<GaragesReport>> {
   };
 }
 
+/** The account cell: the answer of iCount, or why there is none. */
+function IcountAccountCell({ garage, account, isLoading }: {
+  garage: GarageOverview;
+  account: IcountAccount | undefined;
+  isLoading: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (!garage.invoicing?.credentials || garage.invoicing.provider !== 'icount') {
+    return <span className={styles.muted}>—</span>;
+  }
+
+  if (!account) {
+    return <span className={styles.muted}>{isLoading ? t('console.invoicing.accountLoading') : '—'}</span>;
+  }
+
+  if (account.error !== null) {
+    return <Pill tone="warn" title={account.error}>{t('console.invoicing.accountFailed')}</Pill>;
+  }
+
+  return (
+    <div className={styles.nameCell}>
+      <span dir="ltr" className={styles.accountId}>{account.cid ?? '—'}</span>
+      {account.businessName && <span className={styles.sub}>{account.businessName}</span>}
+    </div>
+  );
+}
+
 export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
   const { t } = useTranslation();
   const loads = useGarageLoads();
@@ -45,11 +75,27 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
 
   const env = envs.find((e) => e.id === envId) ?? envs[0];
   const load = loads[envId];
+
+  /**
+   * The accounts come from iCount, which can be slow.
+   * Thus they load apart from the list, and the list shows first.
+   */
+  const accountsLoad: Load<IcountAccountsReport> = useLoad<IcountAccountsReport>(`/api/icount-accounts?env=${envId}`);
+  const isAccountsLoading: boolean = accountsLoad.loading || accountsLoad.data?.env !== envId;
+  const accountOf: Map<string, IcountAccount> = useMemo(
+    () => new Map(
+      accountsLoad.data?.env === envId
+        ? accountsLoad.data.accounts.map((account: IcountAccount): [string, IcountAccount] => [account.garageId, account])
+        : [],
+    ),
+    [accountsLoad.data, envId],
+  );
+
   const all = load.data?.garages ?? [];
   const tests = all.filter(isAutomatedTestGarage).length;
   const rows = all.filter((g) => (showTests || !isAutomatedTestGarage(g))
     && (!attentionOnly || garageIssues(g).length > 0)
-    && matchesQuery(g, query));
+    && (matchesQuery(g, query) || accountMatchesQuery(accountOf.get(g.id), query)));
   const open = all.find((g) => g.id === openId) ?? null;
 
   const select = (id: EnvId) => {
@@ -134,10 +180,16 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
         ? <InvoicingSwitch env={envId} garage={g} onChanged={load.reload} showLabel />
         : <ServicePill status={invoicingStatus(g)} />),
     },
+    {
+      key: 'icountAccount',
+      header: 'console.invoicing.accountColumn',
+      sortValue: (g) => accountOf.get(g.id)?.cid ?? '',
+      render: (g) => <IcountAccountCell garage={g} account={accountOf.get(g.id)} isLoading={isAccountsLoading} />,
+    },
     { key: 'payments', header: 'console.services.payments', render: (g) => <ServicePill status={paymentsStatus(g)} /> },
     { key: 'bookkeeping', header: 'console.services.bookkeeping', render: (g) => <ServicePill status={bookkeepingStatus(g)} /> },
     { key: 'open', header: '', render: () => <span className={styles.chevron} aria-hidden="true">‹</span> },
-  ], [t, envId, load.reload]);
+  ], [t, envId, load.reload, accountOf, isAccountsLoading]);
 
   const real = all.filter((g) => !isAutomatedTestGarage(g));
   const kpi = {
@@ -159,7 +211,14 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
           <Button variant="primary" className={styles.newGarage} onClick={() => goTo('onboard')}>
             <IconPlus /> {t('console.tabs.onboard')}
           </Button>
-          <Button onClick={load.reload} disabled={load.loading} title={env?.ref ?? undefined}>
+          <Button
+            onClick={(): void => {
+              load.reload();
+              accountsLoad.reload();
+            }}
+            disabled={load.loading}
+            title={env?.ref ?? undefined}
+          >
             <IconRefresh /> {load.loading ? t('console.common.loading') : t('console.common.reload')}
           </Button>
         </div>
@@ -223,6 +282,8 @@ export function GaragesPage({ envs }: { envs: readonly EnvironmentInfo[] }) {
             {open && env && (
               <GarageDetails
                 garage={open}
+                icountAccount={accountOf.get(open.id)}
+                isIcountLoading={isAccountsLoading}
                 env={env}
                 onChanged={load.reload}
                 onDeleted={() => {

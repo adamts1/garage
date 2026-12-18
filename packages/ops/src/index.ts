@@ -12,6 +12,7 @@ export * from './deleteGarage/deleteSql.ts';
 export * from './environments.ts';
 export * from './functions.ts';
 export * from './garages.ts';
+export * from './icountAccounts.ts';
 export * from './migrations.ts';
 export * from './mobile.ts';
 export * from './onboarding/billing.ts';
