@@ -25,6 +25,9 @@ describe('showError', () => {
   it.each([
     ['billing_in_progress: another request is already issuing a document for this', 'errors.billingInProgress'],
     ['billing_needs_check: no clear answer from the provider (timeout)', 'errors.billingNeedsCheck'],
+    ['billing_not_stored: invoice issued at provider (docnum 2001) but not stored: duplicate key', 'errors.billingNotStored'],
+    ['billing_account_unknown: the invoicing provider did not confirm the account (timeout)', 'errors.billingAccountUnknown'],
+    ['billing_other_account: this document was issued in a different invoicing account (old)', 'errors.billingOtherAccount'],
   ])('turns the billing lock code in "%s" into words', (message, key) => {
     const { payload } = showError(new Error(message));
     expect(payload.key).toBe(key);

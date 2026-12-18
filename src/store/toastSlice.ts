@@ -98,6 +98,15 @@ const CONSTRAINT_KEYS: Record<string, string> = {
      (see migration 20261109090000_billing_attempts). */
   billing_in_progress: 'errors.billingInProgress',
   billing_needs_check: 'errors.billingNeedsCheck',
+  /**
+   * Three more codes of issue-invoice (20261218090000).
+   * The provider has the document and the database has no row for it.
+   */
+  billing_not_stored: 'errors.billingNotStored',
+  /** The provider did not tell which account the credentials open. Nothing was issued. */
+  billing_account_unknown: 'errors.billingAccountUnknown',
+  /** The bill is from a different provider account than the one in use now. */
+  billing_other_account: 'errors.billingOtherAccount',
 };
 
 /** `e` is whatever landed in a catch block. Errors carry their own text — there

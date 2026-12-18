@@ -141,7 +141,7 @@ function standaloneTotals(items: Array<{ unitprice: number; quantity: number }>,
 
 /** The invoices row of a counter sale's document — the same whether it was
  *  just issued or found at the provider after its answer was lost. */
-function standaloneRow(garageId: string, provider: string, key: string, r: StandaloneRequest, doc: IssuedDoc, vatRate: number) {
+function standaloneRow(garageId: string, provider: string, account: string, key: string, r: StandaloneRequest, doc: IssuedDoc, vatRate: number) {
   const { subtotal, vat, total } = standaloneTotals(r.lines.map((l) => ({ unitprice: l.unit_price, quantity: l.qty })), vatRate);
   /* Checked before the document was issued; a stored request that no longer
      reads simply records the method alone. */
@@ -153,6 +153,7 @@ function standaloneRow(garageId: string, provider: string, key: string, r: Stand
     ticket_key: null,
     doc_type: r.doc_type,
     provider,
+    provider_account: account,
     provider_docnum: doc.docnum,
     allocation_number: doc.allocationNumber,
     provider_doc_id: doc.docId,
@@ -397,6 +398,56 @@ function missingCharges(payments: PaymentPart[], charged: PaymentPart[]): string
   return `card charges on this ticket are on no document yet (${missing.map((c) => c.amount).join(', ')}) — they belong on this receipt`;
 }
 
+/**
+ * The head of the error when the provider does not tell which account the
+ * credentials open. No document is asked for in that state. The screen reads
+ * this code and shows its own words.
+ */
+const ACCOUNT_UNKNOWN_CODE = 'billing_account_unknown';
+
+/**
+ * The head of the error when a receipt or a credit note is asked for a bill
+ * that a different provider account issued.
+ */
+const OTHER_ACCOUNT_CODE = 'billing_other_account';
+
+/**
+ * The head of the error when the provider created the document and the
+ * database refused its row. The attempt stays 'orphaned' and the target stays
+ * locked. A second request must not create a second document.
+ */
+const NOT_STORED_CODE = 'billing_not_stored';
+
+/**
+ * Tells if a different provider account issued the bill.
+ * A receipt and a credit note refer to their bill by its number, and the
+ * number is true only in the account that issued the bill.
+ * A bill with no account on file is older than the column. Its account is
+ * not known, thus it passes as before.
+ */
+function isFromOtherAccount(bill: { provider_account?: unknown }, account: string): boolean {
+  const billAccount: unknown = bill.provider_account;
+
+  return typeof billAccount === 'string' && billAccount !== '' && billAccount !== account;
+}
+
+/** The refusal for a bill of a different provider account. */
+function otherAccountRefusal(bill: { provider_account?: unknown }): Response {
+  return json({
+    error: `${OTHER_ACCOUNT_CODE}: this document was issued in a different invoicing account (${String(bill.provider_account)}); `
+      + 'a receipt or a credit note for it cannot be issued from the account that is connected now',
+    code: OTHER_ACCOUNT_CODE,
+  }, 409);
+}
+
+/** The answer when the provider has the document and the database has no row for it. */
+function notStoredRefusal(kind: string, docnum: string, reason: string): Response {
+  return json({
+    error: `${NOT_STORED_CODE}: ${kind} issued at provider (docnum ${docnum}) but not stored: ${reason}`,
+    code: NOT_STORED_CODE,
+  }, 500);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
@@ -507,17 +558,58 @@ Deno.serve(async (req) => {
     }
 
     // ---- a garage's provider + credentials, service_role only ----
-    async function billing(garageId: string): Promise<{ provider: string; adapter: InvoiceProvider; credentials: ProviderCredentials; vatRate: number; defaultDocType: BillDocType }> {
+    /**
+     * Gives the provider account that the garage uses now.
+     * The database sets the stored account to null when the credentials change
+     * (20261218090000). Thus an empty value means: ask the provider and keep
+     * the answer. With no clear answer the request stops here, before a
+     * document is reserved or created.
+     */
+    async function currentAccount(garageId: string, storedAccount: unknown, adapter: InvoiceProvider, credentials: ProviderCredentials): Promise<string> {
+      if (typeof storedAccount === 'string' && storedAccount !== '') {
+        return storedAccount;
+      }
+
+      let account: string;
+      try {
+        account = await adapter.account(credentials);
+      } catch (error) {
+        const reason: string = error instanceof Error ? error.message : String(error);
+        throw new Error(`${ACCOUNT_UNKNOWN_CODE}: the invoicing provider did not confirm the account (${reason}); nothing was issued, try again`);
+      }
+
+      const { error: writeError } = await admin.from('garage_billing')
+        .update({ provider_account: account })
+        .eq('garage_id', garageId)
+        .is('provider_account', null);
+      if (writeError) {
+        console.error(`garage_billing ${garageId}: provider account not kept`, writeError.message);
+      }
+
+      return account;
+    }
+
+    async function billing(garageId: string): Promise<{ provider: string; adapter: InvoiceProvider; credentials: ProviderCredentials; account: string; vatRate: number; defaultDocType: BillDocType }> {
       const { data: cfg } = await admin.from('garage_billing').select('*').eq('garage_id', garageId).maybeSingle();
       if (!cfg || !cfg.active) throw new Error('invoicing is not configured for this garage');
       const adapter = ADAPTERS[cfg.provider];
       if (!adapter) throw new Error(`unknown invoicing provider: ${cfg.provider}`);
       const { data: sec } = await admin.from('garage_billing_secrets').select('credentials').eq('garage_id', garageId).maybeSingle();
       if (!sec?.credentials) throw new Error('invoicing credentials missing for this garage');
+      /**
+       * A database without the account column refuses the row of each new
+       * document, after the provider created the document.
+       * Thus the request stops here when the migration is not applied.
+       */
+      if (!('provider_account' in cfg)) {
+        throw new Error('the database has no provider_account column; apply migration 20261218090000 before this function runs');
+      }
+      const credentials: ProviderCredentials = sec.credentials as ProviderCredentials;
       return {
         provider: cfg.provider,
         adapter,
-        credentials: sec.credentials as ProviderCredentials,
+        credentials,
+        account: await currentAccount(garageId, cfg.provider_account, adapter, credentials),
         vatRate: Number(cfg.vat_rate),
         defaultDocType: (cfg.doc_type as BillDocType) ?? 'invoice_receipt',
       };
@@ -563,7 +655,7 @@ Deno.serve(async (req) => {
       const unbound = payments && await bindCards(admin, payments, ticket.garage_id, ticket.id);
       if (unbound) return json({ error: unbound }, 400);
 
-      const { provider, adapter, credentials, vatRate, defaultDocType } = await billing(ticket.garage_id);
+      const { provider, adapter, credentials, account, vatRate, defaultDocType } = await billing(ticket.garage_id);
 
       const busy = await reserve(ticket.garage_id, 'issue', ticket.id, null);
       if (busy) return busy;
@@ -673,6 +765,7 @@ Deno.serve(async (req) => {
         ticket_key: ticket.key,
         doc_type: docType,
         provider,
+        provider_account: account,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,
@@ -701,7 +794,9 @@ Deno.serve(async (req) => {
       };
       const { data: inserted, error: iErr } = await admin.from('invoices').insert(row).select().single();
       await stored(inserted?.id ?? null, iErr?.message);
-      if (iErr) return json({ error: `invoice issued at provider (docnum ${doc.docnum}) but not stored: ${iErr.message}` }, 500);
+      if (iErr) {
+        return notStoredRefusal('invoice', doc.docnum, iErr.message);
+      }
       await linkCards(admin, payments, inserted.id);
       // A חשבונית מס records no money; its receipt (collect) clears them.
       if (docType === 'invoice_receipt') await clearPending(admin, ticket.id);
@@ -767,7 +862,7 @@ Deno.serve(async (req) => {
       }
       if (items.length === 0) return json({ error: 'nothing to invoice — no lines' }, 400);
 
-      const { provider, adapter, credentials, vatRate, defaultDocType } = await billing(garageId);
+      const { provider, adapter, credentials, account, vatRate, defaultDocType } = await billing(garageId);
 
       const docType = (body.doc_type as BillDocType) ?? defaultDocType;
       if (docType !== 'invoice_receipt' && docType !== 'tax_invoice') {
@@ -836,9 +931,11 @@ Deno.serve(async (req) => {
       if (doc instanceof Response) return doc;
 
       const { data: inserted, error: iErr } = await admin.from('invoices')
-        .insert(standaloneRow(garageId, provider, key, request, doc, vatRate)).select().single();
+        .insert(standaloneRow(garageId, provider, account, key, request, doc, vatRate)).select().single();
       await stored(inserted?.id ?? null, iErr?.message);
-      if (iErr) return json({ error: `invoice issued at provider (docnum ${doc.docnum}) but not stored: ${iErr.message}` }, 500);
+      if (iErr) {
+        return notStoredRefusal('invoice', doc.docnum, iErr.message);
+      }
       return json({ invoice: inserted });
     }
 
@@ -904,7 +1001,7 @@ Deno.serve(async (req) => {
         const docnum = String(att.provider_docnum ?? body.docnum ?? '').trim();
         if (!/^\d{1,12}$/.test(docnum)) return json({ error: 'the document number from the provider is required' }, 400);
 
-        const { provider, adapter, credentials, vatRate } = await billing(att.garage_id);
+        const { provider, adapter, credentials, account, vatRate } = await billing(att.garage_id);
         let doc: IssuedDoc;
         try {
           doc = await adapter.lookup({ credentials, docType: request.doc_type, docnum });
@@ -914,7 +1011,7 @@ Deno.serve(async (req) => {
         }
 
         const { data: inserted, error: iErr } = await admin.from('invoices')
-          .insert(standaloneRow(att.garage_id, provider, att.target_id, request, doc, vatRate)).select().single();
+          .insert(standaloneRow(att.garage_id, provider, account, att.target_id, request, doc, vatRate)).select().single();
         /* The unique indexes are the guard against recording one document
            twice: its number per garage, the sale's key. */
         if (iErr) return json({ error: `not recorded: ${iErr.message}` }, 409);
@@ -974,7 +1071,10 @@ Deno.serve(async (req) => {
       const unbound = payments && await bindCards(admin, payments, inv.garage_id, inv.ticket_id);
       if (unbound) return json({ error: unbound }, 400);
 
-      const { provider, adapter, credentials } = await billing(inv.garage_id);
+      const { provider, adapter, credentials, account } = await billing(inv.garage_id);
+      if (isFromOtherAccount(inv, account)) {
+        return otherAccountRefusal(inv);
+      }
 
       /* Reserved before what is owed is read, not after. The read alone could not
          stop two advisors taking payment at once — both read the same balance,
@@ -1029,6 +1129,7 @@ Deno.serve(async (req) => {
         doc_type: 'receipt',
         pays_invoice_id: inv.id,
         provider,
+        provider_account: account,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,
@@ -1052,7 +1153,9 @@ Deno.serve(async (req) => {
         status: 'issued',
       }).select().single();
       await stored(receipt?.id ?? null, nErr?.message);
-      if (nErr) return json({ error: `receipt issued at provider (docnum ${doc.docnum}) but not stored: ${nErr.message}` }, 500);
+      if (nErr) {
+        return notStoredRefusal('receipt', doc.docnum, nErr.message);
+      }
       await linkCards(admin, payments, receipt.id);
       await clearPending(admin, inv.ticket_id);
 
@@ -1256,7 +1359,10 @@ Deno.serve(async (req) => {
         return json({ error: 'only a bill can be credited, not a ' + inv.doc_type }, 400);
       }
 
-      const { adapter, credentials } = await billing(inv.garage_id);
+      const { adapter, credentials, account } = await billing(inv.garage_id);
+      if (isFromOtherAccount(inv, account)) {
+        return otherAccountRefusal(inv);
+      }
 
       /* Reserved first, for the reason collect is: two advisors crediting the
          same invoice at once both read the same remainder, and both credit
@@ -1366,6 +1472,7 @@ Deno.serve(async (req) => {
         credits_invoice_id: inv.id,
         refund_parts: refundParts,
         provider: inv.provider,
+        provider_account: account,
         provider_docnum: doc.docnum,
         allocation_number: doc.allocationNumber,
         provider_doc_id: doc.docId,
@@ -1384,7 +1491,7 @@ Deno.serve(async (req) => {
       }).select().single();
       if (nErr) {
         await stored(null, nErr.message);
-        return json({ error: `credit note issued at provider (docnum ${doc.docnum}) but not stored: ${nErr.message}` }, 500);
+        return notStoredRefusal('credit note', doc.docnum, nErr.message);
       }
 
       /* A partial credit ends here: the original is still a live invoice for
