@@ -4,6 +4,17 @@ import http from 'node:http';
 let mode = 'ok', delayMs = 0, docnum = 5000;
 const creates = [];
 const made = new Set();
+
+/**
+ * The account of a token. Real iCount finds the account from the token only.
+ * A test token has the form "<account>:<version>": two versions of one account
+ * are one account, as after a token rotation.
+ */
+function accountOf(authorization) {
+  const token = String(authorization ?? '').replace(/^Bearer /, '');
+
+  return `account-${token.split(':')[0]}`;
+}
 http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -11,6 +22,14 @@ http.createServer((req, res) => {
     const send = (code, obj, raw) => { res.writeHead(code, { 'Content-Type': raw ? 'text/html' : 'application/json' }); res.end(raw ?? JSON.stringify(obj)); };
     if (req.url === '/__mode') { ({ mode, delayMs = 0 } = JSON.parse(body)); creates.length = 0; return send(200, { ok: true }); }
     if (req.url === '/__creates') return send(200, creates);
+    /**
+     * Sets the number before the next document. A new account starts its
+     * numbers again, and this is how a test gets the same number two times.
+     */
+    if (req.url === '/__next') {
+      docnum = Number(JSON.parse(body).docnum);
+      return send(200, { ok: true });
+    }
     const path = req.url.replace(/^\/api\/v3\.php\//, '');
     if (path === 'doc/info') {
       /* Every document this fake ever created, across modes — so a lookup can
@@ -18,6 +37,12 @@ http.createServer((req, res) => {
       const { docnum: asked } = JSON.parse(body || '{}');
       if (!asked || !made.has(String(asked))) return send(200, { status: false, reason: 'doc not found' });
       return send(200, { status: true, doc_info: { doc_id: `id-${asked}`, issue_date: new Date().toISOString().slice(0, 10) } });
+    }
+    if (path === 'auth/info') {
+      if (mode === 'no_account') {
+        return send(200, { status: false, reason: 'no account by fake' });
+      }
+      return send(200, { status: true, cid: accountOf(req.headers.authorization) });
     }
     if (path !== 'doc/create') return send(200, { status: true });
     const parsed = JSON.parse(body);

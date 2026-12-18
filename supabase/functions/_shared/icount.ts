@@ -89,6 +89,61 @@ async function send(c: IcountCreds, path: string, body: Record<string, unknown>,
   return data;
 }
 
+/**
+ * The path of the iCount call that tells which account a token opens.
+ */
+const AUTH_INFO_PATH = 'auth/info';
+
+/**
+ * Reads the company id from the answer of auth/info.
+ * It gives null when the answer is not a success or has no company id.
+ */
+function companyIdOf(answer: unknown): string | null {
+  if (typeof answer !== 'object' || answer === null) {
+    return null;
+  }
+
+  const fields: Record<string, unknown> = answer as Record<string, unknown>;
+  if (fields.status !== true || typeof fields.cid !== 'string') {
+    return null;
+  }
+
+  return fields.cid.trim() || null;
+}
+
+/**
+ * Asks iCount which account the token opens.
+ * The request does not send the stored cid. iCount finds the account from the
+ * token and does not check the cid, and a stored cid can be wrong.
+ * Thus the answer of iCount is the only true name of the account.
+ */
+async function askAccount(token: string): Promise<string> {
+  const started: number = performance.now();
+  let outcome: string = 'error';
+
+  try {
+    const response: Response = await fetch(`${BASE}/${AUTH_INFO_PATH}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(INFO_TIMEOUT_MS),
+    });
+    const companyId: string | null = companyIdOf(await response.json());
+    if (companyId === null) {
+      outcome = 'refused';
+      throw new Error(`iCount ${AUTH_INFO_PATH}: the answer has no company id`);
+    }
+
+    outcome = 'ok';
+    return companyId;
+  } finally {
+    console.log(`iCount ${AUTH_INFO_PATH} ${Math.round(performance.now() - started)}ms ${outcome}`);
+  }
+}
+
 /* iCount's names for the four documents. invrec and refund were verified against
    a live account on 2026-07-27; invoice and receipt are iCount's documented
    codes for חשבונית מס and קבלה and have NOT been exercised against a real
@@ -447,6 +502,10 @@ export const icountAdapter: InvoiceProvider = {
       allocationNumber: d.invoice_reference_number ? String(d.invoice_reference_number) : null,
       issueDate: d.issue_date || d.dateissued || null,
     };
+  },
+
+  async account(credentials: ProviderCredentials): Promise<string> {
+    return askAccount(readCreds(credentials).token);
   },
 
   // ---- expenses ----

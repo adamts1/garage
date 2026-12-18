@@ -710,6 +710,27 @@ apps and both go dark. So schema first, then auth, then the flip.
 > way for tickets, collects and credits, and for counter-sale attempts from
 > before that migration, which have no stored request.
 
+> **A garage changes its invoicing account** (`20261218090000_invoice_provider_account.sql`).
+> A document number is unique only in one provider account and for one document
+> type. Each `invoices` row keeps the account that issued it
+> (`provider_account`; iCount: the `cid` that `auth/info` gives for the token).
+> `garage_billing.provider_account` is the account in use now. A trigger sets it
+> to null when the credentials change, and `issue-invoice` asks the provider
+> again before the next document. Thus a new account can give a number that an
+> old account gave, and the row is stored.
+>
+> - Deploy order: the migration first, then `issue-invoice`. The function
+>   refuses to issue when the column is missing.
+> - A receipt or a credit note for a bill of a different account is refused
+>   (`billing_other_account`): the new account does not have that bill.
+> - Rows from before the migration have no account, and pass as before. Before
+>   a garage goes from the test account to its real account, give its old rows
+>   the old account. This is the one more change that `invoices_immutable`
+>   permits, one time for each row:
+>   `update invoices set provider_account = '<old cid>' where garage_id = '…' and provider_account is null;`
+>   Take the old cid from the console (column "חשבון iCount") before you connect
+>   the new account.
+
 ### Phase 4c — Supplier expenses ✅ *(built)*
 The "money out" counterpart to 4a. Unlike an invoice (a legal document the garage *issues*), a supplier expense is a document the supplier issued and the garage merely *records* — so these are the garage's own bookkeeping entries: full CRUD, no provider-owned number, no immutability.
 - [x] `suppliers` + `supplier_expenses` tables — tenant-scoped like every other table (`current_garage_id()` default + `tenant_isolation` policy). `20260728000000_suppliers_and_expenses.sql`

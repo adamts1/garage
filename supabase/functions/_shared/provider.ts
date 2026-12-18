@@ -189,6 +189,13 @@ export interface InvoiceProvider {
    *  turned out to exist). Throws NotIssued when the provider has no such
    *  document. */
   lookup(input: LookupInput): Promise<IssuedDoc>;
+  /**
+   * Gives the account that the credentials open, by the name that the provider gives it.
+   * A document number is unique only in one account.
+   * Thus each stored document keeps the account that issued it.
+   * It throws when the provider gives no clear answer.
+   */
+  account(credentials: ProviderCredentials): Promise<string>;
   recordExpense(input: RecordExpenseInput): Promise<RecordedExpense>;
   /** Orders the export. Resolves when the provider has accepted the job, NOT
    *  when the file exists — the callback is what says that. */
