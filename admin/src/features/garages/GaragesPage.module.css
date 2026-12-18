@@ -210,8 +210,8 @@
   font-size: 14px;
 }
 
-/* The iCount company id: digits that someone reads aloud or copies, so they keep one width. */
-.companyId {
-  font-variant-numeric: tabular-nums;
+/* The account name at iCount: one click selects all of it, for a copy. */
+.accountId {
+  font-weight: 600;
   user-select: all;
 }

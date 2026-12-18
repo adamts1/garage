@@ -2,10 +2,8 @@
  * it has: invoicing (garage_billing), card clearing (garage_payments) and the
  * bookkeeping export settings that live on garage_billing.
  *
- * Read-only. Secrets are never read: for the two *_secrets tables the
- * garage_id says "credentials stored". From the invoicing credentials the
- * query also selects the company id (the iCount cid), which names the account
- * and opens nothing. The token stays in the database.
+ * Read-only. Secrets are never read: for the two *_secrets tables only the
+ * garage_id is selected, which says "credentials stored" and nothing more.
  *
  * Columns are selected with `*` on purpose. The environments are not on the
  * same migration at any given moment, and naming a column one of them lacks
@@ -107,7 +105,7 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
     readTable(db, 'garages'),
     readTable(db, 'garage_members', 'garage_id, user_id, role, created_at'),
     readTable(db, 'garage_billing'),
-    readTable(db, 'garage_billing_secrets', 'garage_id, cid:credentials->>cid'),
+    readTable(db, 'garage_billing_secrets', 'garage_id'),
     readTable(db, 'garage_payments'),
     readTable(db, 'garage_payment_secrets', 'garage_id'),
     allUsers(db),
@@ -125,9 +123,6 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
   const billingOf = byGarage(billing.rows);
   const paymentsOf = byGarage(payments.rows);
   const hasBillingSecret = new Set(billingSecrets.rows.map((r) => r.garage_id));
-  const companyIdOf: Map<unknown, string | null> = new Map(
-    billingSecrets.rows.map((row: Row): [unknown, string | null] => [row.garage_id, str(row.cid)]),
-  );
   const hasPaymentSecret = new Set(paymentSecrets.rows.map((r) => r.garage_id));
 
   const result: GarageOverview[] = garages.rows
@@ -158,7 +153,6 @@ export async function listGarages(id: EnvId): Promise<GaragesReport> {
               docType: b.doc_type as InvoiceDocType,
               vatRate: Number(b.vat_rate),
               credentials: hasBillingSecret.has(g.id),
-              companyId: companyIdOf.get(g.id) ?? null,
               updatedAt: String(b.updated_at),
             }
           : null,

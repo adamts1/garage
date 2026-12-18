@@ -2,7 +2,7 @@
    for the hover. Pure, so the rules are tested rather than eyeballed. */
 
 import type { PillTone } from '../../components';
-import type { GarageOverview } from '../../api/types';
+import type { GarageOverview, IcountAccount } from '../../api/types';
 
 export interface ServiceStatus {
   tone: PillTone;
@@ -85,13 +85,26 @@ export function lastActivity(g: GarageOverview): string | null {
   return latest;
 }
 
-/** Search across what someone would type: name, any user's email, the id, the iCount company id. */
+/** Search across what someone would type: name, any user's email, the id. */
 export function matchesQuery(g: GarageOverview, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return g.name.toLowerCase().includes(q)
     || g.id.startsWith(q)
     || g.members.some((m) => m.email.toLowerCase().includes(q))
-    || (g.letterhead.taxId ?? '').includes(q)
-    || (g.invoicing?.companyId ?? '').toLowerCase().includes(q);
+    || (g.letterhead.taxId ?? '').includes(q);
+}
+
+/**
+ * The account at iCount is not part of the garage row: it comes later, from iCount.
+ * Thus the search checks it in a separate step.
+ */
+export function accountMatchesQuery(account: IcountAccount | undefined, query: string): boolean {
+  const wanted: string = query.trim().toLowerCase();
+  if (!wanted || !account) {
+    return false;
+  }
+
+  return (account.cid ?? '').toLowerCase().includes(wanted)
+    || (account.businessName ?? '').toLowerCase().includes(wanted);
 }

@@ -65,15 +65,30 @@ export interface InvoicingState {
   active: boolean;
   docType: InvoiceDocType;
   vatRate: number;
-  /** Credentials are stored. The token is never read. */
+  /** Credentials are stored. The credentials themselves are never read. */
   credentials: boolean;
-  /**
-   * The company id of the garage at the provider: the iCount cid.
-   * It names the account and opens nothing by itself, so the console shows it.
-   * The value is null when no credentials are stored or they have no cid.
-   */
-  companyId: string | null;
   updatedAt: string;
+}
+
+/**
+ * The iCount account of one garage, as iCount itself names it for the stored token.
+ * The stored credentials hold a cid too, but iCount does not check it: a typing
+ * error there still issues documents. Thus the console asks iCount and does not
+ * read that field.
+ */
+export interface IcountAccount {
+  garageId: string;
+  /** The company identifier that iCount gives back: the name of the account at login. */
+  cid: string | null;
+  businessName: string | null;
+  vatId: string | null;
+  /** The reason when iCount did not answer, for example an expired token. Null on success. */
+  error: string | null;
+}
+
+export interface IcountAccountsReport {
+  env: EnvId;
+  accounts: IcountAccount[];
 }
 
 export interface BookkeepingState {

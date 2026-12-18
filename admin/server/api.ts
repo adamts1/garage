@@ -19,6 +19,7 @@ import {
   functionsOverview,
   isEnvId,
   listGarages,
+  readIcountAccounts,
   migrationStatus,
   mobileStatus,
   onboardGarage,
@@ -95,6 +96,11 @@ type Post = (body: unknown) => Promise<unknown>;
 const GET: Record<string, Get> = {
   '/api/environments': async () => ENVIRONMENTS.map(environmentInfo),
   '/api/garages': async (q) => listGarages(envParam(q)),
+  /**
+   * The iCount account of each garage, as iCount names it for the stored token.
+   * A separate route, because iCount can be slow and the list must not wait for it.
+   */
+  '/api/icount-accounts': async (q) => readIcountAccounts(envParam(q)),
   /**
    * What one garage holds: rows, files and logins. The page shows this
    * before a delete. Reads only.
