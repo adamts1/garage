@@ -1,0 +1,43 @@
+/* The fields of the drawer, one under the other. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---------- the colour of the chip ---------- */
+
+.colorField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.colorLabel {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.colorDot {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.colorDot:disabled {
+  cursor: default;
+}
+
+/* The ring is outside the square, so it shows on each colour. */
+.colorOn {
+  box-shadow: 0 0 0 2px var(--navy);
+}

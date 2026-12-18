@@ -7,9 +7,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The photo of a worker is a field of the form. The add form attaches the
- * chosen file to the new row after the row exists. The row editor writes the
- * choice with the save, and a removal reaches the storage only on save.
+ * The form of a worker is in a side drawer, like the other forms of the app.
+ * The photo is a field of that form. A new worker gets the chosen file after
+ * the row exists. An edit writes the choice with the save, and a removal
+ * reaches the storage only on save.
  */
 
 const listStaff = vi.fn();
@@ -100,7 +101,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('the photo field of the add form', () => {
+describe('the photo field of the add drawer', () => {
   it('uploads the chosen file for the new row, after the row exists', async () => {
     await renderPage();
     fireEvent.click(screen.getByText('הוסף עובד'));
@@ -120,6 +121,7 @@ describe('the photo field of the add form', () => {
     expect(createStaff).toHaveBeenCalledTimes(1);
     expect(uploadWorkerAvatar).toHaveBeenCalledWith(NEW_WORKER, 'garage-1', SQUARE);
     expect(createStaff.mock.invocationCallOrder[0]).toBeLessThan(uploadWorkerAvatar.mock.invocationCallOrder[0]);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('uploads nothing when no file was chosen', async () => {
@@ -139,7 +141,7 @@ describe('the photo field of the add form', () => {
   });
 });
 
-describe('the photo field of the row editor', () => {
+describe('the photo field of the edit drawer', () => {
   it('removes the stored photo with the save, not before', async () => {
     await renderPage();
 
@@ -180,5 +182,40 @@ describe('the photo field of the row editor', () => {
 
     expect(removeWorkerAvatar).not.toHaveBeenCalled();
     expect(updateWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe('the drawer of the staff screen', () => {
+  it('opens with the values of the row on a click of the row', async () => {
+    await renderPage();
+
+    fireEvent.click(screen.getByText('דני כהן'));
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByDisplayValue('דני כהן')).toBeTruthy();
+    expect(screen.getByDisplayValue('dani@x.com')).toHaveProperty('disabled', true);
+  });
+
+  it('stays closed when the role menu or the retire button of a row is used', async () => {
+    await renderPage();
+
+    fireEvent.click(screen.getByLabelText('תפקיד'));
+    await act(async () => {
+      fireEvent.click(screen.getAllByText('השבת')[1]);
+    });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the drawer open when the save fails', async () => {
+    updateWorker.mockRejectedValueOnce(new Error('no'));
+    await renderPage();
+
+    fireEvent.click(screen.getAllByText('ערוך')[1]);
+    await act(async () => {
+      fireEvent.click(screen.getByText('שמור'));
+    });
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });
