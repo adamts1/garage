@@ -20,6 +20,14 @@ export class NotIssued extends Error {
   }
 }
 
+/**
+ * A note on `customer.ref` in the three inputs below.
+ * It is our own id of the customer, when the document has one.
+ * The provider keeps one client for each id. Without it the provider finds the
+ * client by the tax id and then by the name, and two customers with the same
+ * name become one client.
+ */
+
 /** Provider credentials, exactly as stored in garage_billing_secrets.credentials.
  *  Shape is provider-defined (iCount: { cid, token }). */
 export type ProviderCredentials = Record<string, unknown>;
@@ -68,7 +76,7 @@ export interface PaymentPart {
 export interface IssueInput {
   credentials: ProviderCredentials;
   docType: BillDocType;
-  customer: { name: string; idNo?: string; address?: string };
+  customer: { name: string; idNo?: string; address?: string; ref?: string };
   items: InvoiceItem[];
   /** Null on a tax invoice: nothing has been paid, so there is nothing to
    *  describe. Providers that demand a balancing payment must not be given one. */
@@ -86,7 +94,7 @@ export interface IssueInput {
 /** Money arriving against a tax invoice already issued. */
 export interface CollectInput {
   credentials: ProviderCredentials;
-  customer: { name: string; idNo?: string };
+  customer: { name: string; idNo?: string; ref?: string };
   payMethod: string | null;
   /** Set when the money arrived by more than one method; then it replaces
    *  `payMethod`. Must add up to `amount`. */
@@ -101,7 +109,7 @@ export interface CollectInput {
 
 export interface CancelInput {
   credentials: ProviderCredentials;
-  customer: { name: string; idNo?: string };
+  customer: { name: string; idNo?: string; ref?: string };
   items: InvoiceItem[];
   reason: string;
   basedOnDocnum: string; // the document being cancelled

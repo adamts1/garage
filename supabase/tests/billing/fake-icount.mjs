@@ -52,7 +52,7 @@ http.createServer((req, res) => {
     if (mode === 'html_nothing_created') return send(502, null, '<html>bad gateway</html>');   // failed before creating: what 2026-11-30 turned out to be
     const n = String(++docnum);
     made.add(n);
-    creates.push({ docnum: n, doctype: parsed.doctype, cc: parsed.cc ?? null, cash: parsed.cash ?? null, vat_id: parsed.vat_id ?? null });
+    creates.push({ docnum: n, doctype: parsed.doctype, cc: parsed.cc ?? null, cash: parsed.cash ?? null, vat_id: parsed.vat_id ?? null, custom_client_id: parsed.custom_client_id ?? null });
     if (mode === 'created_then_html') return send(502, null, '<html>bad gateway</html>');   // created, but the answer is lost
     /* Real iCount returns the allocation number in this reply when the tax authority gave one. */
     const allocation = parsed.vat_id ? { invoice_reference_number: `ALLOC-${n}` } : {};
